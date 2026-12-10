@@ -1,10 +1,12 @@
 
 # ==========================================
-# Lesson 09: GPT Training
-# Step 6: Best Checkpoint Saving
+# Lesson 10: Training History and Analysis
+# Step 4: Early Stopping and Patience
 # ==========================================
 
 # 1. Import Libraries
+import argparse
+import csv
 from pathlib import Path
 
 import torch
@@ -20,11 +22,36 @@ from src.data.batching import (
 from src.tokenizer.character_tokenizer import vocab_size
 
 
-# 2. Set Random Seed
+# 2. Read Experiment Settings from Command Line
+parser = argparse.ArgumentParser(
+    description="Train GPT and save experiment results."
+)
+
+parser.add_argument(
+    "--name",
+    type=str,
+    default="experiment_01",
+    help="Name of the experiment"
+)
+
+parser.add_argument(
+    "--learning-rate",
+    type=float,
+    default=0.001,
+    help="Learning rate used for training"
+)
+
+args = parser.parse_args()
+
+experiment_name = args.name
+learning_rate = args.learning_rate
+
+
+# 3. Set Random Seed
 torch.manual_seed(42)
 
 
-# 3. Training Configuration
+# 4. Training Configuration
 batch_size = 16
 block_size = 8
 embedding_dim = 12
@@ -32,40 +59,72 @@ num_heads = 3
 num_layers = 4
 dropout = 0.1
 
-learning_rate = 0.001
-
 max_iters = 1000
 eval_interval = 100
 eval_iters = 10
 
+# Early Stopping Configuration
+patience = 3
 
-# 4. Checkpoint Configuration
+
+# 5. Project Paths and Experiment Files
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 checkpoint_dir = PROJECT_ROOT / "checkpoints"
 checkpoint_dir.mkdir(exist_ok=True)
 
-checkpoint_path = checkpoint_dir / "gpt_best.pt"
+reports_dir = PROJECT_ROOT / "reports"
+reports_dir.mkdir(exist_ok=True)
+
+checkpoint_path = (
+    checkpoint_dir / f"{experiment_name}_best.pt"
+)
+
+csv_path = (
+    reports_dir / f"{experiment_name}.csv"
+)
 
 best_val_loss = float("inf")
 
 
-# 5. Select Device
+# 6. Training History and Early Stopping Variables
+training_history = []
+
+patience_counter = 0
+
+early_stopping_triggered = False
+
+last_train_loss = None
+last_validation_loss = None
+
+
+# 7. Display Experiment Configuration
+print("\n========== EXPERIMENT CONFIGURATION ==========")
+
+print("Experiment Name:", experiment_name)
+print("Learning Rate:", learning_rate)
+print("Batch Size:", batch_size)
+print("Block Size:", block_size)
+print("Max Iterations:", max_iters)
+print("Patience:", patience)
+
+
+# 8. Select Device
 device = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
 )
 
-print("Device:", device)
+print("\nDevice:", device)
 
 
-# 6. Load Datasets
+# 9. Load Datasets
 train_data, val_data = load_datasets()
 
 print("\nTraining Tokens:", len(train_data))
 print("Validation Tokens:", len(val_data))
 
 
-# 7. Create GPT Model
+# 10. Create GPT Model
 model = GPTLanguageModel(
     vocab_size=vocab_size,
     block_size=block_size,
@@ -81,18 +140,18 @@ model.train()
 print("\nModel Created Successfully!")
 
 
-# 8. Create Loss Function
+# 11. Create Loss Function
 loss_function = nn.CrossEntropyLoss()
 
 
-# 9. Create Optimizer
+# 12. Create Optimizer
 optimizer = torch.optim.AdamW(
     model.parameters(),
     lr=learning_rate
 )
 
 
-# 10. Estimate Training and Validation Loss
+# 13. Estimate Training and Validation Loss
 @torch.no_grad()
 def estimate_loss():
 
@@ -141,10 +200,11 @@ def estimate_loss():
     return results
 
 
-# 11. Save Best Checkpoint
+# 14. Save Best Checkpoint
 def save_checkpoint(iteration, validation_loss):
 
     checkpoint = {
+        "experiment_name": experiment_name,
         "iteration": iteration,
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
@@ -152,11 +212,17 @@ def save_checkpoint(iteration, validation_loss):
 
         "config": {
             "vocab_size": vocab_size,
+            "batch_size": batch_size,
             "block_size": block_size,
             "embedding_dim": embedding_dim,
             "num_heads": num_heads,
             "num_layers": num_layers,
-            "dropout": dropout
+            "dropout": dropout,
+            "learning_rate": learning_rate,
+            "max_iters": max_iters,
+            "eval_interval": eval_interval,
+            "eval_iters": eval_iters,
+            "patience": patience
         }
     }
 
@@ -170,7 +236,7 @@ def save_checkpoint(iteration, validation_loss):
     print("Validation Loss:", validation_loss)
 
 
-# 12. Training Loop
+# 15. Training Loop
 print("\n========== STARTING TRAINING ==========")
 
 for iteration in range(max_iters):
@@ -183,21 +249,61 @@ for iteration in range(max_iters):
         train_loss = losses["train"]
         validation_loss = losses["validation"]
 
+        last_train_loss = train_loss
+        last_validation_loss = validation_loss
+
         print(
             f"Step {iteration:4d}: "
             f"Train Loss: {train_loss:.4f}, "
             f"Validation Loss: {validation_loss:.4f}"
         )
 
+        # Record Evaluation Results
+        training_history.append({
+            "iteration": iteration,
+            "train_loss": train_loss,
+            "validation_loss": validation_loss
+        })
+
         # Check Whether This Is the Best Model
         if validation_loss < best_val_loss:
 
             best_val_loss = validation_loss
 
+            # Reset Patience Counter After Improvement
+            patience_counter = 0
+
             save_checkpoint(
                 iteration,
                 best_val_loss
             )
+
+        else:
+
+            # No Improvement: Increase Patience Counter
+            patience_counter += 1
+
+            print(
+                f"No improvement. "
+                f"Patience: {patience_counter}/{patience}"
+            )
+
+        # Check Early Stopping Condition
+        if patience_counter >= patience:
+
+            print("\n========== EARLY STOPPING ==========")
+
+            print(
+                "Training stopped because Validation Loss "
+                "did not improve."
+            )
+
+            print("Stopping Iteration:", iteration)
+            print("Patience:", patience)
+
+            early_stopping_triggered = True
+
+            break
 
     # Get a Training Batch
     X, Y = get_batch(
@@ -233,19 +339,74 @@ for iteration in range(max_iters):
     optimizer.step()
 
 
-# 13. Final Evaluation
-final_losses = estimate_loss()
-
-final_train_loss = final_losses["train"]
-final_val_loss = final_losses["validation"]
-
+# 16. Final Evaluation
 print("\n========== FINAL EVALUATION ==========")
 
+if early_stopping_triggered:
+
+    # Reuse the Last Evaluation
+    # Avoid Duplicate Evaluation Records
+
+    final_train_loss = last_train_loss
+    final_val_loss = last_validation_loss
+
+    print("Training stopped early.")
+
+else:
+
+    # Evaluate After Completing All Iterations
+    final_losses = estimate_loss()
+
+    final_train_loss = final_losses["train"]
+    final_val_loss = final_losses["validation"]
+
+    print("Training completed all iterations.")
+
+    print("Training Loss:", final_train_loss)
+    print("Validation Loss:", final_val_loss)
+
+    # Record Final Evaluation
+    training_history.append({
+        "iteration": max_iters,
+        "train_loss": final_train_loss,
+        "validation_loss": final_val_loss
+    })
+
+
+# 17. Display Final Loss Values
 print("Training Loss:", final_train_loss)
 print("Validation Loss:", final_val_loss)
 
 
-# 14. Checkpoint Update After Final Evaluation
+# 18. Save Training History to CSV
+fieldnames = [
+    "iteration",
+    "train_loss",
+    "validation_loss"
+]
+
+with open(
+    csv_path,
+    mode="w",
+    newline="",
+    encoding="utf-8"
+) as csv_file:
+
+    writer = csv.DictWriter(
+        csv_file,
+        fieldnames=fieldnames
+    )
+
+    writer.writeheader()
+
+    writer.writerows(training_history)
+
+
+print("\nTraining History Saved Successfully!")
+print("CSV Path:", csv_path)
+
+
+# 19. Checkpoint Update After Final Evaluation
 if final_val_loss < best_val_loss:
 
     best_val_loss = final_val_loss
@@ -256,10 +417,35 @@ if final_val_loss < best_val_loss:
     )
 
 
-# 15. Display Best Checkpoint
+# 20. Display Best Checkpoint
 print("\n========== BEST CHECKPOINT ==========")
 
+print("Experiment:", experiment_name)
 print("Best Validation Loss:", best_val_loss)
 print("Checkpoint Path:", checkpoint_path)
 
+
+# 21. Display Early Stopping Summary
+print("\n========== EARLY STOPPING SUMMARY ==========")
+
+print("Early Stopping Triggered:", early_stopping_triggered)
+print("Patience:", patience)
+print("Final Patience Counter:", patience_counter)
+
+
+# 22. Display Training History Summary
+print("\n========== TRAINING HISTORY ==========")
+
+print("Total Evaluation Records:", len(training_history))
+
+for record in training_history:
+
+    print(
+        f"Step {record['iteration']:4d}: "
+        f"Train Loss: {record['train_loss']:.4f}, "
+        f"Validation Loss: {record['validation_loss']:.4f}"
+    )
+
+
 print("\nGPT Training Completed Successfully!")
+
