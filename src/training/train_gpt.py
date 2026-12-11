@@ -1,7 +1,6 @@
-
 # ==========================================
-# Lesson 10: Training History and Analysis
-# Step 4: Early Stopping and Patience
+# Lesson 11: Training Optimization
+# Step 3: Cosine Annealing Learning Rate Scheduler
 # ==========================================
 
 # 1. Import Libraries
@@ -13,12 +12,10 @@ import torch
 import torch.nn as nn
 
 from src.model.gpt import GPTLanguageModel
-
 from src.data.batching import (
     load_datasets,
     get_batch
 )
-
 from src.tokenizer.character_tokenizer import vocab_size
 
 
@@ -145,13 +142,24 @@ loss_function = nn.CrossEntropyLoss()
 
 
 # 12. Create Optimizer
+weight_decay = 0.0
+
 optimizer = torch.optim.AdamW(
     model.parameters(),
-    lr=learning_rate
+    lr=learning_rate,
+    weight_decay=weight_decay
 )
 
 
-# 13. Estimate Training and Validation Loss
+# 13. Create Learning Rate Scheduler
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+    optimizer,
+    T_max=max_iters,
+    eta_min=0.0001
+)
+
+
+# 14. Estimate Model Loss
 @torch.no_grad()
 def estimate_loss():
 
@@ -200,7 +208,7 @@ def estimate_loss():
     return results
 
 
-# 14. Save Best Checkpoint
+# 15. Save Best Checkpoint
 def save_checkpoint(iteration, validation_loss):
 
     checkpoint = {
@@ -208,6 +216,7 @@ def save_checkpoint(iteration, validation_loss):
         "iteration": iteration,
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
+        "scheduler_state_dict": scheduler.state_dict(),
         "validation_loss": validation_loss,
 
         "config": {
@@ -219,10 +228,13 @@ def save_checkpoint(iteration, validation_loss):
             "num_layers": num_layers,
             "dropout": dropout,
             "learning_rate": learning_rate,
+            "weight_decay": weight_decay,
             "max_iters": max_iters,
             "eval_interval": eval_interval,
             "eval_iters": eval_iters,
-            "patience": patience
+            "patience": patience,
+            "scheduler": "CosineAnnealingLR",
+            "eta_min": 0.0001
         }
     }
 
@@ -236,7 +248,7 @@ def save_checkpoint(iteration, validation_loss):
     print("Validation Loss:", validation_loss)
 
 
-# 15. Training Loop
+# 16. Training Loop
 print("\n========== STARTING TRAINING ==========")
 
 for iteration in range(max_iters):
@@ -249,20 +261,25 @@ for iteration in range(max_iters):
         train_loss = losses["train"]
         validation_loss = losses["validation"]
 
+        # Get Current Learning Rate
+        current_lr = optimizer.param_groups[0]["lr"]
+
         last_train_loss = train_loss
         last_validation_loss = validation_loss
 
         print(
             f"Step {iteration:4d}: "
             f"Train Loss: {train_loss:.4f}, "
-            f"Validation Loss: {validation_loss:.4f}"
+            f"Validation Loss: {validation_loss:.4f}, "
+            f"Learning Rate: {current_lr:.6f}"
         )
 
         # Record Evaluation Results
         training_history.append({
             "iteration": iteration,
             "train_loss": train_loss,
-            "validation_loss": validation_loss
+            "validation_loss": validation_loss,
+            "learning_rate": current_lr
         })
 
         # Check Whether This Is the Best Model
@@ -338,15 +355,17 @@ for iteration in range(max_iters):
     # Update Model Parameters
     optimizer.step()
 
+    # Update Learning Rate
+    scheduler.step()
 
-# 16. Final Evaluation
+
+# 17. Final Evaluation
 print("\n========== FINAL EVALUATION ==========")
 
 if early_stopping_triggered:
 
     # Reuse the Last Evaluation
     # Avoid Duplicate Evaluation Records
-
     final_train_loss = last_train_loss
     final_val_loss = last_validation_loss
 
@@ -362,27 +381,26 @@ else:
 
     print("Training completed all iterations.")
 
-    print("Training Loss:", final_train_loss)
-    print("Validation Loss:", final_val_loss)
-
     # Record Final Evaluation
     training_history.append({
         "iteration": max_iters,
         "train_loss": final_train_loss,
-        "validation_loss": final_val_loss
+        "validation_loss": final_val_loss,
+        "learning_rate": optimizer.param_groups[0]["lr"]
     })
 
 
-# 17. Display Final Loss Values
+# 18. Display Final Loss Values
 print("Training Loss:", final_train_loss)
 print("Validation Loss:", final_val_loss)
 
 
-# 18. Save Training History to CSV
+# 19. Save Training History to CSV
 fieldnames = [
     "iteration",
     "train_loss",
-    "validation_loss"
+    "validation_loss",
+    "learning_rate"
 ]
 
 with open(
@@ -406,7 +424,7 @@ print("\nTraining History Saved Successfully!")
 print("CSV Path:", csv_path)
 
 
-# 19. Checkpoint Update After Final Evaluation
+# 20. Checkpoint Update After Final Evaluation
 if final_val_loss < best_val_loss:
 
     best_val_loss = final_val_loss
@@ -417,7 +435,7 @@ if final_val_loss < best_val_loss:
     )
 
 
-# 20. Display Best Checkpoint
+# 21. Display Best Checkpoint
 print("\n========== BEST CHECKPOINT ==========")
 
 print("Experiment:", experiment_name)
@@ -425,7 +443,7 @@ print("Best Validation Loss:", best_val_loss)
 print("Checkpoint Path:", checkpoint_path)
 
 
-# 21. Display Early Stopping Summary
+# 22. Display Early Stopping Summary
 print("\n========== EARLY STOPPING SUMMARY ==========")
 
 print("Early Stopping Triggered:", early_stopping_triggered)
@@ -433,7 +451,7 @@ print("Patience:", patience)
 print("Final Patience Counter:", patience_counter)
 
 
-# 22. Display Training History Summary
+# 23. Display Training History Summary
 print("\n========== TRAINING HISTORY ==========")
 
 print("Total Evaluation Records:", len(training_history))
@@ -443,9 +461,9 @@ for record in training_history:
     print(
         f"Step {record['iteration']:4d}: "
         f"Train Loss: {record['train_loss']:.4f}, "
-        f"Validation Loss: {record['validation_loss']:.4f}"
+        f"Validation Loss: {record['validation_loss']:.4f}, "
+        f"Learning Rate: {record['learning_rate']:.6f}"
     )
 
 
 print("\nGPT Training Completed Successfully!")
-
