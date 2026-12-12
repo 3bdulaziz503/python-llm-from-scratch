@@ -1,6 +1,7 @@
+
 # ==========================================
 # Lesson 11: Training Optimization
-# Step 3: Cosine Annealing Learning Rate Scheduler
+# Step 4: Comparing Learning Rate Strategies
 # ==========================================
 
 # 1. Import Libraries
@@ -38,10 +39,39 @@ parser.add_argument(
     help="Learning rate used for training"
 )
 
+parser.add_argument(
+    "--scheduler-t-max",
+    type=int,
+    default=1000,
+    help="T_max value used by CosineAnnealingLR"
+)
+
+parser.add_argument(
+    "--disable-scheduler",
+    action="store_true",
+    help="Disable learning rate scheduler"
+)
+
+parser.add_argument(
+    "--enable-early-stopping",
+    action="store_true",
+    help="Enable early stopping"
+)
+
 args = parser.parse_args()
 
 experiment_name = args.name
 learning_rate = args.learning_rate
+scheduler_t_max = args.scheduler_t_max
+
+scheduler_enabled = not args.disable_scheduler
+early_stopping_enabled = args.enable_early_stopping
+
+if learning_rate <= 0:
+    parser.error("--learning-rate must be greater than zero")
+
+if scheduler_enabled and scheduler_t_max <= 0:
+    parser.error("--scheduler-t-max must be greater than zero")
 
 
 # 3. Set Random Seed
@@ -56,9 +86,12 @@ num_heads = 3
 num_layers = 4
 dropout = 0.1
 
-max_iters = 1000
+max_iters = 3000
 eval_interval = 100
 eval_iters = 10
+
+# Scheduler Configuration
+eta_min = 0.0001
 
 # Early Stopping Configuration
 patience = 3
@@ -100,10 +133,22 @@ print("\n========== EXPERIMENT CONFIGURATION ==========")
 
 print("Experiment Name:", experiment_name)
 print("Learning Rate:", learning_rate)
+
+print("Scheduler Enabled:", scheduler_enabled)
+
+if scheduler_enabled:
+    print("Scheduler:", "CosineAnnealingLR")
+    print("Scheduler T_max:", scheduler_t_max)
+    print("Minimum Learning Rate:", eta_min)
+else:
+    print("Scheduler:", "Disabled")
+
 print("Batch Size:", batch_size)
 print("Block Size:", block_size)
 print("Max Iterations:", max_iters)
+print("Evaluation Interval:", eval_interval)
 print("Patience:", patience)
+print("Early Stopping Enabled:", early_stopping_enabled)
 
 
 # 8. Select Device
@@ -152,11 +197,17 @@ optimizer = torch.optim.AdamW(
 
 
 # 13. Create Learning Rate Scheduler
-scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-    optimizer,
-    T_max=max_iters,
-    eta_min=0.0001
-)
+if scheduler_enabled:
+
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer,
+        T_max=scheduler_t_max,
+        eta_min=eta_min
+    )
+
+else:
+
+    scheduler = None
 
 
 # 14. Estimate Model Loss
@@ -216,7 +267,13 @@ def save_checkpoint(iteration, validation_loss):
         "iteration": iteration,
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
-        "scheduler_state_dict": scheduler.state_dict(),
+
+        "scheduler_state_dict": (
+            scheduler.state_dict()
+            if scheduler is not None
+            else None
+        ),
+
         "validation_loss": validation_loss,
 
         "config": {
@@ -230,11 +287,31 @@ def save_checkpoint(iteration, validation_loss):
             "learning_rate": learning_rate,
             "weight_decay": weight_decay,
             "max_iters": max_iters,
+
+            "scheduler": (
+                "CosineAnnealingLR"
+                if scheduler is not None
+                else None
+            ),
+
+            "scheduler_enabled": scheduler_enabled,
+
+            "scheduler_t_max": (
+                scheduler_t_max
+                if scheduler is not None
+                else None
+            ),
+
             "eval_interval": eval_interval,
             "eval_iters": eval_iters,
             "patience": patience,
-            "scheduler": "CosineAnnealingLR",
-            "eta_min": 0.0001
+            "early_stopping_enabled": early_stopping_enabled,
+
+            "eta_min": (
+                eta_min
+                if scheduler is not None
+                else None
+            )
         }
     }
 
@@ -306,7 +383,7 @@ for iteration in range(max_iters):
             )
 
         # Check Early Stopping Condition
-        if patience_counter >= patience:
+        if early_stopping_enabled and patience_counter >= patience:
 
             print("\n========== EARLY STOPPING ==========")
 
@@ -356,7 +433,8 @@ for iteration in range(max_iters):
     optimizer.step()
 
     # Update Learning Rate
-    scheduler.step()
+    if scheduler is not None:
+        scheduler.step()
 
 
 # 17. Final Evaluation
@@ -446,6 +524,7 @@ print("Checkpoint Path:", checkpoint_path)
 # 22. Display Early Stopping Summary
 print("\n========== EARLY STOPPING SUMMARY ==========")
 
+print("Early Stopping Enabled:", early_stopping_enabled)
 print("Early Stopping Triggered:", early_stopping_triggered)
 print("Patience:", patience)
 print("Final Patience Counter:", patience_counter)
