@@ -1,7 +1,7 @@
 
 # ==========================================
-# Lesson 09: GPT Training
-# Step 1: Dataset Loading and Batching
+# Lesson 13: Training GPT on Arabic Text
+# Step 1: Loading English and Arabic Datasets
 # ==========================================
 
 # 1. Import libraries
@@ -11,7 +11,7 @@ import torch
 
 # 2. Import our character tokenizer
 
-from src.tokenizer.character_tokenizer import encode
+from src.tokenizer.tokenizer import CharacterTokenizer
 
 
 # ==========================================
@@ -25,28 +25,50 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # 4. Load Training and Validation Data
 # ==========================================
 
-def load_datasets():
+def load_datasets(language="english"):
 
-    # Define dataset paths
-    train_path = PROJECT_ROOT / "data" / "processed" / "train.txt"
-    validation_path = PROJECT_ROOT / "data" / "processed" / "validation.txt"
+    # Define dataset paths for each language
+    dataset_paths = {
+        "english": {
+            "train": PROJECT_ROOT / "data" / "processed" / "train.txt",
+            "validation": PROJECT_ROOT / "data" / "processed" / "validation.txt"
+        },
+        "arabic": {
+            "train": PROJECT_ROOT / "data" / "processed" / "arabic_train.txt",
+            "validation": PROJECT_ROOT / "data" / "processed" / "arabic_validation.txt"
+        }
+    }
+
+    # Validate the requested language
+    if language not in dataset_paths:
+        raise ValueError(
+            f"Unsupported language: {language}. "
+            "Choose 'english' or 'arabic'."
+        )
+
+    # Select dataset paths
+    train_path = dataset_paths[language]["train"]
+    validation_path = dataset_paths[language]["validation"]
 
     # Read text files
     train_text = train_path.read_text(encoding="utf-8")
     validation_text = validation_path.read_text(encoding="utf-8")
 
+    # Create tokenizer using training text only
+    tokenizer = CharacterTokenizer(train_text)
+
     # Encode text into token IDs
     train_data = torch.tensor(
-        encode(train_text),
+        tokenizer.encode(train_text),
         dtype=torch.long
     )
 
     val_data = torch.tensor(
-        encode(validation_text),
+        tokenizer.encode(validation_text),
         dtype=torch.long
     )
 
-    return train_data, val_data
+    return train_data, val_data, tokenizer
 
 
 # ==========================================

@@ -1,7 +1,7 @@
 
 # ==========================================
-# Lesson 11: Training Optimization
-# Step 4: Comparing Learning Rate Strategies
+# Lesson 13: Training GPT on Arabic Text
+# Step 2: Training GPT on English or Arabic Text
 # ==========================================
 
 # 1. Import Libraries
@@ -17,12 +17,11 @@ from src.data.batching import (
     load_datasets,
     get_batch
 )
-from src.tokenizer.character_tokenizer import vocab_size
 
 
 # 2. Read Experiment Settings from Command Line
 parser = argparse.ArgumentParser(
-    description="Train GPT and save experiment results."
+    description="Train GPT on English or Arabic text."
 )
 
 parser.add_argument(
@@ -30,6 +29,28 @@ parser.add_argument(
     type=str,
     default="experiment_01",
     help="Name of the experiment"
+)
+
+parser.add_argument(
+    "--language",
+    type=str,
+    choices=["english", "arabic"],
+    default="english",
+    help="Language used for training"
+)
+
+parser.add_argument(
+    "--block-size",
+    type=int,
+    default=8,
+    help="Context length used by the GPT model"
+)
+
+parser.add_argument(
+    "--max-iters",
+    type=int,
+    default=3000,
+    help="Maximum number of training iterations"
 )
 
 parser.add_argument(
@@ -61,6 +82,9 @@ parser.add_argument(
 args = parser.parse_args()
 
 experiment_name = args.name
+language = args.language
+block_size = args.block_size
+max_iters = args.max_iters
 learning_rate = args.learning_rate
 scheduler_t_max = args.scheduler_t_max
 
@@ -69,6 +93,12 @@ early_stopping_enabled = args.enable_early_stopping
 
 if learning_rate <= 0:
     parser.error("--learning-rate must be greater than zero")
+
+if block_size <= 0:
+    parser.error("--block-size must be greater than zero")
+
+if max_iters <= 0:
+    parser.error("--max-iters must be greater than zero")
 
 if scheduler_enabled and scheduler_t_max <= 0:
     parser.error("--scheduler-t-max must be greater than zero")
@@ -80,13 +110,11 @@ torch.manual_seed(42)
 
 # 4. Training Configuration
 batch_size = 16
-block_size = 8
 embedding_dim = 12
 num_heads = 3
 num_layers = 4
 dropout = 0.1
 
-max_iters = 3000
 eval_interval = 100
 eval_iters = 10
 
@@ -106,12 +134,19 @@ checkpoint_dir.mkdir(exist_ok=True)
 reports_dir = PROJECT_ROOT / "reports"
 reports_dir.mkdir(exist_ok=True)
 
+# Keep English experiment paths unchanged
+# Add an Arabic prefix to avoid overwriting English results
+if language == "arabic":
+    file_prefix = f"arabic_{experiment_name}"
+else:
+    file_prefix = experiment_name
+
 checkpoint_path = (
-    checkpoint_dir / f"{experiment_name}_best.pt"
+    checkpoint_dir / f"{file_prefix}_best.pt"
 )
 
 csv_path = (
-    reports_dir / f"{experiment_name}.csv"
+    reports_dir / f"{file_prefix}.csv"
 )
 
 best_val_loss = float("inf")
@@ -132,6 +167,7 @@ last_validation_loss = None
 print("\n========== EXPERIMENT CONFIGURATION ==========")
 
 print("Experiment Name:", experiment_name)
+print("Language:", language)
 print("Learning Rate:", learning_rate)
 
 print("Scheduler Enabled:", scheduler_enabled)
@@ -160,10 +196,17 @@ print("\nDevice:", device)
 
 
 # 9. Load Datasets
-train_data, val_data = load_datasets()
+train_data, val_data, tokenizer = load_datasets(
+    language=language
+)
+
+vocab_size = tokenizer.vocab_size
 
 print("\nTraining Tokens:", len(train_data))
 print("Validation Tokens:", len(val_data))
+print("Vocabulary Size:", vocab_size)
+print("Unknown Token:", tokenizer.unk_token)
+print("Unknown Token ID:", tokenizer.unk_token_id)
 
 
 # 10. Create GPT Model
@@ -264,7 +307,9 @@ def save_checkpoint(iteration, validation_loss):
 
     checkpoint = {
         "experiment_name": experiment_name,
+        "language": language,
         "iteration": iteration,
+
         "model_state_dict": model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict(),
 
@@ -276,7 +321,13 @@ def save_checkpoint(iteration, validation_loss):
 
         "validation_loss": validation_loss,
 
+        # Save Tokenizer Information
+        "tokenizer_vocabulary": list(tokenizer.vocabulary),
+        "unk_token": tokenizer.unk_token,
+        "unk_token_id": tokenizer.unk_token_id,
+
         "config": {
+            "language": language,
             "vocab_size": vocab_size,
             "batch_size": batch_size,
             "block_size": block_size,
@@ -517,6 +568,7 @@ if final_val_loss < best_val_loss:
 print("\n========== BEST CHECKPOINT ==========")
 
 print("Experiment:", experiment_name)
+print("Language:", language)
 print("Best Validation Loss:", best_val_loss)
 print("Checkpoint Path:", checkpoint_path)
 
