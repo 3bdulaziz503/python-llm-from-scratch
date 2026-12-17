@@ -1,7 +1,7 @@
 
 # ==========================================
-# Lesson 13: Training GPT on Arabic Text
-# Step 3: Comparing Arabic GPT Models
+# Lesson 15: Integrating BPE into GPT
+# Step 1: Comparing Arabic GPT Models
 # ==========================================
 
 
@@ -12,7 +12,7 @@ from pathlib import Path
 import torch
 
 from src.model.gpt import GPTLanguageModel
-from src.tokenizer.tokenizer import CharacterTokenizer
+from src.tokenizer.tokenizer_factory import restore_tokenizer
 
 
 # ==========================================
@@ -31,6 +31,11 @@ CHECKPOINTS = {
         PROJECT_ROOT
         / "checkpoints"
         / "arabic_arabic_block32_best.pt"
+    ),
+    "Arabic BPE (100 merges)": (
+        PROJECT_ROOT
+        / "checkpoints"
+        / "arabic_lesson15_arabic_bpe_smoke_best.pt"
     )
 }
 
@@ -70,7 +75,7 @@ def load_model(checkpoint_path):
     checkpoint = torch.load(
         checkpoint_path,
         map_location=device,
-        weights_only=True
+        weights_only=False
     )
 
     if checkpoint["language"] != "arabic":
@@ -80,16 +85,16 @@ def load_model(checkpoint_path):
 
     config = checkpoint["config"]
 
-    tokenizer = CharacterTokenizer(
-        "".join(checkpoint["tokenizer_vocabulary"])
+    # Restore Character or BPE Tokenizer
+
+    tokenizer = restore_tokenizer(checkpoint)
+
+    tokenizer_type = checkpoint.get(
+        "tokenizer_type",
+        "character"
     )
 
     # Validate Tokenizer
-
-    assert (
-        tokenizer.vocabulary
-        == checkpoint["tokenizer_vocabulary"]
-    )
 
     assert (
         tokenizer.vocab_size
@@ -105,6 +110,20 @@ def load_model(checkpoint_path):
         tokenizer.unk_token_id
         == checkpoint["unk_token_id"]
     )
+
+    if tokenizer_type == "bpe":
+
+        assert (
+            len(tokenizer.merges)
+            == config["num_merges"]
+        )
+
+    else:
+
+        assert (
+            tokenizer.vocabulary
+            == checkpoint["tokenizer_vocabulary"]
+        )
 
     # Rebuild GPT Model
 
@@ -125,7 +144,7 @@ def load_model(checkpoint_path):
 
     model.eval()
 
-    return model, tokenizer, config
+    return model, tokenizer, config, tokenizer_type
 
 
 # ==========================================
@@ -169,6 +188,8 @@ def generate_text(model, tokenizer):
 
 results = {}
 
+model_metadata = {}
+
 for model_name, checkpoint_path in CHECKPOINTS.items():
 
     print("\n" + "=" * 60)
@@ -182,15 +203,21 @@ for model_name, checkpoint_path in CHECKPOINTS.items():
             f"Checkpoint not found: {checkpoint_path}"
         )
 
-    model, tokenizer, config = load_model(
+    model, tokenizer, config, tokenizer_type = load_model(
         checkpoint_path
     )
 
     print("Model Loaded Successfully!")
 
+    print(f"Tokenizer Type: {tokenizer_type}")
+
     print(f"Block Size: {config['block_size']}")
 
     print(f"Vocabulary Size: {config['vocab_size']}")
+
+    if tokenizer_type == "bpe":
+
+        print(f"BPE Merges: {len(tokenizer.merges)}")
 
     print(f"Prompt: {prompt}")
 
@@ -202,6 +229,17 @@ for model_name, checkpoint_path in CHECKPOINTS.items():
     )
 
     results[model_name] = generated_text
+
+    model_metadata[model_name] = {
+        "tokenizer_type": tokenizer_type,
+        "block_size": config["block_size"],
+        "vocab_size": config["vocab_size"],
+        "num_merges": (
+            len(tokenizer.merges)
+            if tokenizer_type == "bpe"
+            else 0
+        )
+    }
 
     print("\nGenerated Arabic Text:")
 
@@ -224,7 +262,15 @@ print("=" * 60)
 
 for model_name, generated_text in results.items():
 
+    metadata = model_metadata[model_name]
+
     print(f"\n{model_name}")
+
+    print(f"Tokenizer: {metadata['tokenizer_type']}")
+
+    print(f"Block Size: {metadata['block_size']}")
+
+    print(f"Vocabulary Size: {metadata['vocab_size']}")
 
     print("-" * 60)
 
@@ -258,9 +304,31 @@ with open(
 
     for model_name, generated_text in results.items():
 
+        metadata = model_metadata[model_name]
+
         file.write(f"\n{model_name}\n")
 
         file.write("-" * 60 + "\n")
+
+        file.write(
+            f"Tokenizer: {metadata['tokenizer_type']}\n"
+        )
+
+        file.write(
+            f"Block Size: {metadata['block_size']}\n"
+        )
+
+        file.write(
+            f"Vocabulary Size: {metadata['vocab_size']}\n"
+        )
+
+        if metadata["tokenizer_type"] == "bpe":
+
+            file.write(
+                f"BPE Merges: {metadata['num_merges']}\n"
+            )
+
+        file.write("\n")
 
         file.write(generated_text)
 

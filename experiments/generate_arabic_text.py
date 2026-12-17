@@ -1,6 +1,7 @@
 
 # ==========================================
 # Lesson 13: Training GPT on Arabic Text
+# Lesson 15: Integrating BPE into GPT
 # Step 2: Loading Arabic GPT and Generating Text
 # ==========================================
 
@@ -11,7 +12,7 @@ from pathlib import Path
 import torch
 
 from src.model.gpt import GPTLanguageModel
-from src.tokenizer.tokenizer import CharacterTokenizer
+from src.tokenizer.tokenizer_factory import restore_tokenizer
 
 
 # ==========================================
@@ -23,9 +24,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CHECKPOINT_PATH = (
     PROJECT_ROOT
     / "checkpoints"
-    / "arabic_arabic_test_best.pt"
+    / "arabic_lesson15_arabic_bpe_smoke_best.pt"
 )
-
 
 # ==========================================
 # 3. Select Device
@@ -43,7 +43,7 @@ print(f"Device: {device}")
 checkpoint = torch.load(
     CHECKPOINT_PATH,
     map_location=device,
-    weights_only=True
+    weights_only=False
 )
 
 print("\nCheckpoint Loaded Successfully!")
@@ -54,14 +54,19 @@ print(f"Language: {language}")
 
 
 # ==========================================
-# 5. Rebuild Character Tokenizer
+# 5. Restore Tokenizer
 # ==========================================
 
-tokenizer = CharacterTokenizer(
-    "".join(checkpoint["tokenizer_vocabulary"])
+tokenizer = restore_tokenizer(checkpoint)
+
+tokenizer_type = checkpoint.get(
+    "tokenizer_type",
+    "character"
 )
 
-print("\nTokenizer Rebuilt Successfully!")
+print("\nTokenizer Restored Successfully!")
+
+print(f"Tokenizer Type: {tokenizer_type}")
 
 print(f"Vocabulary Size: {tokenizer.vocab_size}")
 
@@ -69,18 +74,28 @@ print(f"Unknown Token: {tokenizer.unk_token}")
 
 print(f"Unknown Token ID: {tokenizer.unk_token_id}")
 
+if tokenizer_type == "bpe":
+
+    print(f"BPE Merges: {len(tokenizer.merges)}")
+
 
 # ==========================================
 # 6. Validate Tokenizer Configuration
 # ==========================================
-
-assert tokenizer.vocabulary == checkpoint["tokenizer_vocabulary"]
 
 assert tokenizer.vocab_size == checkpoint["config"]["vocab_size"]
 
 assert tokenizer.unk_token == checkpoint["unk_token"]
 
 assert tokenizer.unk_token_id == checkpoint["unk_token_id"]
+
+if tokenizer_type == "bpe":
+
+    assert len(tokenizer.merges) == checkpoint["config"]["num_merges"]
+
+else:
+
+    assert tokenizer.vocabulary == checkpoint["tokenizer_vocabulary"]
 
 print("\nTokenizer Validation Passed!")
 

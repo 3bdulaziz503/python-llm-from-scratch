@@ -1,6 +1,7 @@
 
 # ==========================================
 # Lesson 13: Training GPT on Arabic Text
+# Lesson 15: Integrating BPE into GPT
 # Step 1: Loading English and Arabic Datasets
 # ==========================================
 
@@ -9,9 +10,9 @@
 from pathlib import Path
 import torch
 
-# 2. Import our character tokenizer
+# 2. Import our tokenizer factory
 
-from src.tokenizer.tokenizer import CharacterTokenizer
+from src.tokenizer.tokenizer_factory import create_tokenizer
 
 
 # ==========================================
@@ -25,7 +26,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # 4. Load Training and Validation Data
 # ==========================================
 
-def load_datasets(language="english"):
+def load_datasets(
+    language="english",
+    tokenizer_type="character",
+    num_merges=100
+):
 
     # Define dataset paths for each language
     dataset_paths = {
@@ -55,7 +60,11 @@ def load_datasets(language="english"):
     validation_text = validation_path.read_text(encoding="utf-8")
 
     # Create tokenizer using training text only
-    tokenizer = CharacterTokenizer(train_text)
+    tokenizer = create_tokenizer(
+        training_text=train_text,
+        tokenizer_type=tokenizer_type,
+        num_merges=num_merges
+    )
 
     # Encode text into token IDs
     train_data = torch.tensor(

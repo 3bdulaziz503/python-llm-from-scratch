@@ -1,6 +1,7 @@
 
 # ==========================================
 # Lesson 13: Training GPT on Arabic Text
+# Lesson 15: Integrating BPE into GPT
 # Step 2: Training GPT on English or Arabic Text
 # ==========================================
 
@@ -18,10 +19,14 @@ from src.data.batching import (
     get_batch
 )
 
+from src.tokenizer.tokenizer_factory import (
+    tokenizer_to_checkpoint
+)
+
 
 # 2. Read Experiment Settings from Command Line
 parser = argparse.ArgumentParser(
-    description="Train GPT on English or Arabic text."
+    description="Train GPT on English or Arabic text using Character or BPE tokenization."
 )
 
 parser.add_argument(
@@ -37,6 +42,21 @@ parser.add_argument(
     choices=["english", "arabic"],
     default="english",
     help="Language used for training"
+)
+
+parser.add_argument(
+    "--tokenizer",
+    type=str,
+    choices=["character", "bpe"],
+    default="character",
+    help="Tokenizer used for training"
+)
+
+parser.add_argument(
+    "--num-merges",
+    type=int,
+    default=100,
+    help="Number of BPE merge operations"
 )
 
 parser.add_argument(
@@ -83,6 +103,9 @@ args = parser.parse_args()
 
 experiment_name = args.name
 language = args.language
+tokenizer_type = args.tokenizer
+num_merges = args.num_merges
+
 block_size = args.block_size
 max_iters = args.max_iters
 learning_rate = args.learning_rate
@@ -99,6 +122,9 @@ if block_size <= 0:
 
 if max_iters <= 0:
     parser.error("--max-iters must be greater than zero")
+
+if num_merges < 0:
+    parser.error("--num-merges cannot be negative")
 
 if scheduler_enabled and scheduler_t_max <= 0:
     parser.error("--scheduler-t-max must be greater than zero")
@@ -168,6 +194,11 @@ print("\n========== EXPERIMENT CONFIGURATION ==========")
 
 print("Experiment Name:", experiment_name)
 print("Language:", language)
+print("Tokenizer:", tokenizer_type)
+
+if tokenizer_type == "bpe":
+    print("Number of BPE Merges:", num_merges)
+
 print("Learning Rate:", learning_rate)
 
 print("Scheduler Enabled:", scheduler_enabled)
@@ -197,10 +228,17 @@ print("\nDevice:", device)
 
 # 9. Load Datasets
 train_data, val_data, tokenizer = load_datasets(
-    language=language
+    language=language,
+    tokenizer_type=tokenizer_type,
+    num_merges=num_merges
 )
 
 vocab_size = tokenizer.vocab_size
+
+# Prepare Tokenizer Information for Checkpoints
+tokenizer_checkpoint_data = tokenizer_to_checkpoint(
+    tokenizer
+)
 
 print("\nTraining Tokens:", len(train_data))
 print("Validation Tokens:", len(val_data))
@@ -322,12 +360,17 @@ def save_checkpoint(iteration, validation_loss):
         "validation_loss": validation_loss,
 
         # Save Tokenizer Information
-        "tokenizer_vocabulary": list(tokenizer.vocabulary),
-        "unk_token": tokenizer.unk_token,
-        "unk_token_id": tokenizer.unk_token_id,
+        **tokenizer_checkpoint_data,
 
         "config": {
             "language": language,
+            "tokenizer_type": tokenizer_type,
+            "num_merges": (
+                num_merges
+                if tokenizer_type == "bpe"
+                else None
+            ),
+
             "vocab_size": vocab_size,
             "batch_size": batch_size,
             "block_size": block_size,
@@ -569,6 +612,7 @@ print("\n========== BEST CHECKPOINT ==========")
 
 print("Experiment:", experiment_name)
 print("Language:", language)
+print("Tokenizer:", tokenizer_type)
 print("Best Validation Loss:", best_val_loss)
 print("Checkpoint Path:", checkpoint_path)
 
