@@ -1,0 +1,2 @@
+experiment_name,language,tokenizer,device,batch_size,block_size,max_iters,learning_rate,num_merges,training_steps,total_input_tokens,training_time_seconds,tokens_per_second,model_parameters,total_runtime_seconds,early_stopping_triggered
+char_3000,arabic,character,cpu,16,8,3000,0.001,0,3000,384000,46.24656720017083,8303.318997449427,23937,50.91868450003676,False

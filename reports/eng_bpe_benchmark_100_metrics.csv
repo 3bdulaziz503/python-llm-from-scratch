@@ -1,0 +1,2 @@
+experiment_name,language,tokenizer,device,batch_size,block_size,max_iters,learning_rate,num_merges,training_steps,total_input_tokens,training_time_seconds,tokens_per_second,model_parameters,total_runtime_seconds,early_stopping_triggered
+eng_bpe_benchmark_100,english,bpe,cpu,16,8,100,0.001,100,100,12800,1.4661253000376746,8730.495271905533,11662,15.160602799966,False

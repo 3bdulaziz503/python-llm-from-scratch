@@ -1,13 +1,16 @@
 
 # ==========================================
-# Lesson 13: Training GPT on Arabic Text
-# Step 6: Evaluating Arabic Text Quality
+# Lesson 16: Training GPT with BPE
+# Step 2: Evaluating Generated Text Quality
+# English and Arabic
+# Character Tokenizer vs BPE Tokenizer
 # ==========================================
 
 
 # 1. Import Libraries
 
 import csv
+import json
 import math
 import unicodedata
 
@@ -24,20 +27,28 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 GENERATION_REPORT = (
     PROJECT_ROOT
     / "reports"
-    / "arabic_sampling_comparison.txt"
+    / "generated_text_comparison.json"
 )
 
-VALIDATION_DATA = (
-    PROJECT_ROOT
-    / "data"
-    / "processed"
-    / "arabic_validation.txt"
-)
+VALIDATION_DATA = {
+    "english": (
+        PROJECT_ROOT
+        / "data"
+        / "processed"
+        / "validation.txt"
+    ),
+    "arabic": (
+        PROJECT_ROOT
+        / "data"
+        / "processed"
+        / "arabic_validation.txt"
+    )
+}
 
 OUTPUT_REPORT = (
     PROJECT_ROOT
     / "reports"
-    / "arabic_text_quality.csv"
+    / "text_quality_comparison.csv"
 )
 
 
@@ -45,12 +56,24 @@ OUTPUT_REPORT = (
 # 3. Define Evaluation Settings
 # ==========================================
 
-STRATEGY_NAMES = [
-    "Random Sampling",
-    "Temperature Sampling (0.8)",
-    "Greedy Sampling",
-    "Top-k Sampling (40)"
+EXPECTED_MODELS = [
+    "ENG-CHAR",
+    "ENG-BPE",
+    "AR-CHAR",
+    "AR-BPE"
 ]
+
+EXPECTED_STRATEGIES = [
+    "Random Sampling",
+    "Greedy Sampling"
+]
+
+EXPECTED_SAMPLE_LENGTH = 300
+
+LANGUAGE_NAMES = {
+    "english": "English",
+    "arabic": "Arabic"
+}
 
 
 # ==========================================
@@ -60,78 +83,111 @@ STRATEGY_NAMES = [
 def load_generated_texts(report_path):
 
     if not report_path.exists():
+
         raise FileNotFoundError(
             f"Generation report not found: {report_path}"
         )
 
-    lines = report_path.read_text(
+    with open(
+        report_path,
+        "r",
         encoding="utf-8"
-    ).splitlines()
+    ) as file:
 
-    results = {}
+        results = json.load(file)
 
-    current_model = None
-    pending_strategy = None
-    waiting_for_text = False
+    if not isinstance(results, dict):
 
-    for line in lines:
+        raise ValueError(
+            "Generation report must contain a JSON object."
+        )
 
-        # Identify the current model
+    # Validate that all expected models exist
 
-        if line.startswith("MODEL: "):
+    for model_name in EXPECTED_MODELS:
 
-            current_model = line.replace(
-                "MODEL: ",
-                "",
-                1
+        if model_name not in results:
+
+            raise ValueError(
+                f"Missing model in generation report: {model_name}"
             )
 
-            results[current_model] = {}
-
-            continue
-
-        # Identify the sampling strategy
-
-        if line in STRATEGY_NAMES:
-
-            pending_strategy = line
-
-            continue
-
-        # Skip the separator after the strategy name
-
-        if (
-            pending_strategy is not None
-            and line.strip()
-            and set(line.strip()) == {"-"}
-        ):
-
-            waiting_for_text = True
-
-            continue
-
-        # Read the generated text
-
-        if waiting_for_text:
-
-            results[current_model][pending_strategy] = line
-
-            pending_strategy = None
-            waiting_for_text = False
-
-    if not results:
-        raise ValueError(
-            "No generated texts were found in the report."
-        )
+    # Validate every model's generated samples
 
     for model_name, model_results in results.items():
 
-        if len(model_results) != len(STRATEGY_NAMES):
+        if "language" not in model_results:
+
             raise ValueError(
-                f"Incomplete results for {model_name}. "
-                f"Expected {len(STRATEGY_NAMES)} strategies, "
-                f"found {len(model_results)}."
+                f"Missing language information for {model_name}."
             )
+
+        if model_results["language"] not in VALIDATION_DATA:
+
+            raise ValueError(
+                f"Unsupported language for {model_name}: "
+                f"{model_results['language']}"
+            )
+
+        if "samples" not in model_results:
+
+            raise ValueError(
+                f"Missing samples for {model_name}."
+            )
+
+        samples = model_results["samples"]
+
+        if len(samples) != len(EXPECTED_STRATEGIES) * (
+            3 if model_results["language"] == "english" else 1
+        ):
+
+            raise ValueError(
+                f"Unexpected number of samples for {model_name}. "
+                f"Found {len(samples)}."
+            )
+
+        for sample in samples:
+
+            required_fields = [
+                "prompt",
+                "strategy",
+                "generated_text",
+                "generated_characters"
+            ]
+
+            for field in required_fields:
+
+                if field not in sample:
+
+                    raise ValueError(
+                        f"Missing field '{field}' "
+                        f"in a sample from {model_name}."
+                    )
+
+            if sample["strategy"] not in EXPECTED_STRATEGIES:
+
+                raise ValueError(
+                    f"Unexpected strategy in {model_name}: "
+                    f"{sample['strategy']}"
+                )
+
+            if sample["generated_characters"] != len(
+                sample["generated_text"]
+            ):
+
+                raise ValueError(
+                    f"Character count mismatch in {model_name}."
+                )
+
+            if len(sample["generated_text"]) != EXPECTED_SAMPLE_LENGTH:
+
+                raise ValueError(
+                    f"Unexpected generated text length in {model_name}. "
+                    f"Expected {EXPECTED_SAMPLE_LENGTH}, "
+                    f"found {len(sample['generated_text'])}."
+                )
+
+    print("Generated text report loaded and validated successfully.")
 
     return results
 
@@ -261,7 +317,30 @@ def calculate_character_distribution(text):
 # 7. Calculate Character Entropy
 # ==========================================
 
-def calculate_character_entropy(text):
+def calculate_character_entropy(text, reference_alphabet):
+
+    # Validate the reference alphabet
+
+    if not isinstance(reference_alphabet, (set, frozenset)):
+
+        raise TypeError(
+            "reference_alphabet must be a set or frozenset."
+        )
+
+    if not reference_alphabet:
+
+        raise ValueError(
+            "reference_alphabet cannot be empty."
+        )
+
+    # Normalize the reference alphabet
+
+    reference_alphabet = {
+        unicodedata.normalize("NFC", character)
+        for character in reference_alphabet
+    }
+
+    alphabet_size = len(reference_alphabet)
 
     # Count the frequency of every character
 
@@ -269,14 +348,33 @@ def calculate_character_entropy(text):
 
     total_chars = len(text)
 
-    unique_chars = len(character_counts)
+    unique_chars = set(character_counts)
+
+    # Identify characters outside the reference alphabet
+
+    out_of_alphabet_chars = (
+        unique_chars - reference_alphabet
+    )
+
+    out_of_alphabet_count = sum(
+        character_counts[character]
+        for character in out_of_alphabet_chars
+    )
+
+    out_of_alphabet_unique_chars = len(
+        out_of_alphabet_chars
+    )
 
     # Handle empty text
 
     if total_chars == 0:
+
         return {
             "character_entropy": 0.0,
-            "normalized_entropy": 0.0
+            "normalized_entropy": None,
+            "alphabet_size": alphabet_size,
+            "out_of_alphabet_count": 0,
+            "out_of_alphabet_unique_chars": 0
         }
 
     # Calculate Shannon Entropy
@@ -293,11 +391,15 @@ def calculate_character_entropy(text):
 
         entropy -= probability * math.log2(probability)
 
-    # Normalize entropy to a range between 0 and 1
+    # Normalize entropy using the reference alphabet
 
-    if unique_chars > 1:
+    if out_of_alphabet_unique_chars > 0:
 
-        max_entropy = math.log2(unique_chars)
+        normalized_entropy = None
+
+    elif alphabet_size > 1:
+
+        max_entropy = math.log2(alphabet_size)
 
         normalized_entropy = entropy / max_entropy
 
@@ -307,7 +409,10 @@ def calculate_character_entropy(text):
 
     return {
         "character_entropy": entropy,
-        "normalized_entropy": normalized_entropy
+        "normalized_entropy": normalized_entropy,
+        "alphabet_size": alphabet_size,
+        "out_of_alphabet_count": out_of_alphabet_count,
+        "out_of_alphabet_unique_chars": out_of_alphabet_unique_chars
     }
 
 
@@ -315,7 +420,7 @@ def calculate_character_entropy(text):
 # 8. Calculate Text Quality Metrics
 # ==========================================
 
-def evaluate_text(text):
+def evaluate_text(text, reference_alphabet):
 
     # Normalize Unicode representation
 
@@ -325,7 +430,7 @@ def evaluate_text(text):
 
     unique_chars = len(set(text))
 
-    # Calculate Distinct-1, Distinct-2 and Distinct-3
+    # Calculate Character Distinct-1, Distinct-2 and Distinct-3
 
     distinct_1 = calculate_distinct_n(text, 1)
 
@@ -333,7 +438,7 @@ def evaluate_text(text):
 
     distinct_3 = calculate_distinct_n(text, 3)
 
-    # Calculate repetition rates
+    # Calculate character n-gram repetition rates
 
     repetition_2 = 1 - distinct_2
 
@@ -348,7 +453,8 @@ def evaluate_text(text):
     # Calculate character entropy
 
     entropy_metrics = calculate_character_entropy(
-        text
+        text,
+        reference_alphabet
     )
 
     return {
@@ -365,12 +471,13 @@ def evaluate_text(text):
 
 
 # ==========================================
-# 9. Load Reference Arabic Text
+# 9. Load Reference Text
 # ==========================================
 
 def load_reference_text(validation_path, sample_length):
 
     if not validation_path.exists():
+
         raise FileNotFoundError(
             f"Validation data not found: {validation_path}"
         )
@@ -385,189 +492,344 @@ def load_reference_text(validation_path, sample_length):
     )
 
     if len(validation_text) < sample_length:
+
         raise ValueError(
-            "Validation text is shorter than the generated sample."
+            f"Validation text is shorter than the requested "
+            f"sample length: {validation_path}"
         )
 
     return validation_text[:sample_length]
+
+
+def load_reference_alphabet(validation_path):
+
+    if not validation_path.exists():
+
+        raise FileNotFoundError(
+            f"Validation data not found: {validation_path}"
+        )
+
+    validation_text = validation_path.read_text(
+        encoding="utf-8"
+    )
+
+    validation_text = unicodedata.normalize(
+        "NFC",
+        validation_text
+    )
+
+    reference_alphabet = frozenset(validation_text)
+
+    if not reference_alphabet:
+
+        raise ValueError(
+            f"Validation data is empty: {validation_path}"
+        )
+
+    return reference_alphabet
 
 
 # ==========================================
 # 10. Run Evaluation
 # ==========================================
 
-generated_results = load_generated_texts(
-    GENERATION_REPORT
-)
+def run_evaluation():
 
-# Find the longest generated sample
+    # Load generated texts
 
-all_generated_texts = [
-    text
-    for model_results in generated_results.values()
-    for text in model_results.values()
-]
+    generated_results = load_generated_texts(
+        GENERATION_REPORT
+    )
 
-sample_length = max(
-    len(text)
-    for text in all_generated_texts
-)
+    results = []
 
-# Load a reference sample with the same length
+    # Load reference texts and full reference alphabets
 
-reference_text = load_reference_text(
-    VALIDATION_DATA,
-    sample_length
-)
+    reference_texts = {}
 
-results = []
+    reference_alphabets = {}
 
-# Evaluate the real Arabic reference text
+    for language, validation_path in VALIDATION_DATA.items():
 
-reference_metrics = evaluate_text(
-    reference_text
-)
+        reference_text = load_reference_text(
+            validation_path,
+            EXPECTED_SAMPLE_LENGTH
+        )
 
-results.append({
-    "model": "Reference",
-    "strategy": "Validation Text",
-    **reference_metrics
-})
+        reference_alphabet = load_reference_alphabet(
+            validation_path
+        )
 
+        reference_texts[language] = reference_text
 
-# Evaluate all generated texts
+        reference_alphabets[language] = reference_alphabet
 
-for model_name, model_results in generated_results.items():
+    # Calculate the fixed alphabet size for each language
 
-    for strategy_name, generated_text in model_results.items():
+    language_alphabet_sizes = {
+        language: len(alphabet)
+        for language, alphabet in reference_alphabets.items()
+    }
 
-        metrics = evaluate_text(
-            generated_text
+    print("\nReference Language Alphabet Sizes:")
+
+    for language, alphabet_size in language_alphabet_sizes.items():
+
+        print(
+            f"{LANGUAGE_NAMES[language]}: {alphabet_size} characters"
+        )
+
+    # Evaluate reference texts
+
+    for language, reference_text in reference_texts.items():
+
+        reference_metrics = evaluate_text(
+            reference_text,
+            reference_alphabets[language]
         )
 
         results.append({
-            "model": model_name,
-            "strategy": strategy_name,
-            **metrics
+            "language": language,
+            "model": "Reference",
+            "tokenizer": "N/A",
+            "strategy": "Validation Text",
+            "prompt": "N/A",
+            **reference_metrics
         })
+
+    # Evaluate all generated texts
+
+    for model_name, model_results in generated_results.items():
+
+        language = model_results["language"]
+
+        tokenizer_type = model_results["tokenizer"]
+
+        for sample in model_results["samples"]:
+
+            # Evaluate generated continuation only
+
+            generated_text = sample["generated_text"]
+
+            metrics = evaluate_text(
+                generated_text,
+                reference_alphabets[language]
+            )
+
+            results.append({
+                "language": language,
+                "model": model_name,
+                "tokenizer": tokenizer_type,
+                "strategy": sample["strategy"],
+                "prompt": sample["prompt"],
+                **metrics
+            })
+
+    return results
 
 
 # ==========================================
 # 11. Save Results to CSV
 # ==========================================
 
-OUTPUT_REPORT.parent.mkdir(
-    parents=True,
-    exist_ok=True
-)
+def save_results(results):
 
-fieldnames = [
-    "model",
-    "strategy",
-    "total_chars",
-    "unique_chars",
-    "distinct_1",
-    "distinct_2",
-    "distinct_3",
-    "repetition_2",
-    "repetition_3",
-    "character_entropy",
-    "normalized_entropy",
-    "arabic_count",
-    "arabic_ratio",
-    "latin_count",
-    "latin_ratio",
-    "numbers_count",
-    "numbers_ratio",
-    "punctuation_count",
-    "punctuation_ratio",
-    "whitespace_count",
-    "whitespace_ratio",
-    "other_count",
-    "other_ratio"
-]
-
-with open(
-    OUTPUT_REPORT,
-    "w",
-    newline="",
-    encoding="utf-8-sig"
-) as file:
-
-    writer = csv.DictWriter(
-        file,
-        fieldnames=fieldnames
+    OUTPUT_REPORT.parent.mkdir(
+        parents=True,
+        exist_ok=True
     )
 
-    writer.writeheader()
+    fieldnames = [
+        "language",
+        "model",
+        "tokenizer",
+        "strategy",
+        "prompt",
+        "total_chars",
+        "unique_chars",
+        "alphabet_size",
+        "out_of_alphabet_count",
+        "out_of_alphabet_unique_chars",
+        "distinct_1",
+        "distinct_2",
+        "distinct_3",
+        "repetition_2",
+        "repetition_3",
+        "character_entropy",
+        "normalized_entropy",
+        "arabic_count",
+        "arabic_ratio",
+        "latin_count",
+        "latin_ratio",
+        "numbers_count",
+        "numbers_ratio",
+        "punctuation_count",
+        "punctuation_ratio",
+        "whitespace_count",
+        "whitespace_ratio",
+        "other_count",
+        "other_ratio"
+    ]
 
-    writer.writerows(results)
+    with open(
+        OUTPUT_REPORT,
+        "w",
+        newline="",
+        encoding="utf-8-sig"
+    ) as file:
+
+        writer = csv.DictWriter(
+            file,
+            fieldnames=fieldnames
+        )
+
+        writer.writeheader()
+
+        writer.writerows(results)
+
+    print("\nResults Saved Successfully!")
+    print(f"Output Report: {OUTPUT_REPORT}")
 
 
 # ==========================================
 # 12. Display Evaluation Results
 # ==========================================
 
-print("\n" + "=" * 90)
+def display_results(results):
 
-print("ARABIC TEXT QUALITY EVALUATION")
+    print("\n" + "=" * 100)
 
-print("=" * 90)
+    print("ENGLISH AND ARABIC TEXT QUALITY EVALUATION")
 
-print(f"Reference Sample Length: {sample_length} characters")
+    print("=" * 100)
 
-print(f"Number of Generated Samples: {len(all_generated_texts)}")
+    print(
+        f"Generated Sample Length: "
+        f"{EXPECTED_SAMPLE_LENGTH} characters"
+    )
 
-print("\n" + "-" * 90)
+    generated_samples = [
+        result
+        for result in results
+        if result["model"] != "Reference"
+    ]
 
-for result in results:
+    print(
+        f"Number of Generated Samples: "
+        f"{len(generated_samples)}"
+    )
 
-    print(f"\nModel: {result['model']}")
+    print(
+        f"Number of Reference Samples: "
+        f"{len(results) - len(generated_samples)}"
+    )
 
-    print(f"Strategy: {result['strategy']}")
+    print("\n" + "-" * 100)
 
-    print(f"Total Characters: {result['total_chars']}")
+    for result in results:
 
-    print(f"Unique Characters: {result['unique_chars']}")
+        print(f"\nLanguage: {LANGUAGE_NAMES[result['language']]}")
 
-    print(f"Distinct-1: {result['distinct_1']:.4f}")
+        print(f"Model: {result['model']}")
 
-    print(f"Distinct-2: {result['distinct_2']:.4f}")
+        print(f"Tokenizer: {result['tokenizer']}")
 
-    print(f"Distinct-3: {result['distinct_3']:.4f}")
+        print(f"Strategy: {result['strategy']}")
 
-    print(f"Repetition-2: {result['repetition_2']:.4f}")
+        print(f"Prompt: {result['prompt']}")
 
-    print(f"Repetition-3: {result['repetition_3']:.4f}")
+        print(f"Total Characters: {result['total_chars']}")
 
-    print(f"Character Entropy: {result['character_entropy']:.4f} bits")
+        print(f"Unique Characters: {result['unique_chars']}")
 
-    print(f"Normalized Entropy: {result['normalized_entropy']:.4f}")
-
-    print("\nCharacter Distribution:")
-
-    for category in [
-        "arabic",
-        "latin",
-        "numbers",
-        "punctuation",
-        "whitespace",
-        "other"
-    ]:
+        print(f"Alphabet Size: {result['alphabet_size']}")
 
         print(
-            f"{category.capitalize():15}: "
-            f"{result[f'{category}_count']:4} "
-            f"({result[f'{category}_ratio']:.2%})"
+            f"Out-of-Alphabet Characters: "
+            f"{result['out_of_alphabet_count']}"
         )
 
-    print("-" * 90)
+        print(
+            f"Unique Out-of-Alphabet Characters: "
+            f"{result['out_of_alphabet_unique_chars']}"
+        )
+
+        print(f"Distinct-1: {result['distinct_1']:.4f}")
+
+        print(f"Distinct-2: {result['distinct_2']:.4f}")
+
+        print(f"Distinct-3: {result['distinct_3']:.4f}")
+
+        print(f"Repetition-2: {result['repetition_2']:.4f}")
+
+        print(f"Repetition-3: {result['repetition_3']:.4f}")
+
+        print(
+            f"Character Entropy: "
+            f"{result['character_entropy']:.4f} bits"
+        )
+
+        normalized_entropy = result["normalized_entropy"]
+
+        if normalized_entropy is None:
+
+            print(
+                "Normalized Entropy: N/A "
+                "(out-of-alphabet characters detected)"
+            )
+
+        else:
+
+            print(
+                f"Normalized Entropy: "
+                f"{normalized_entropy:.4f}"
+            )
+
+        print("\nCharacter Distribution:")
+
+        for category in [
+            "arabic",
+            "latin",
+            "numbers",
+            "punctuation",
+            "whitespace",
+            "other"
+        ]:
+
+            print(
+                f"{category.capitalize():15}: "
+                f"{result[f'{category}_count']:4} "
+                f"({result[f'{category}_ratio']:.2%})"
+            )
+
+        print("-" * 100)
 
 
 # ==========================================
-# 13. Finish
+# 13. Main
 # ==========================================
 
-print("\nEvaluation Completed Successfully!")
+def main():
 
-print(f"Results Saved To: {OUTPUT_REPORT}")
+    results = run_evaluation()
+
+    save_results(results)
+
+    display_results(results)
+
+    print("\n" + "=" * 100)
+
+    print("Evaluation Completed Successfully!")
+
+    print(f"Results Saved To: {OUTPUT_REPORT}")
+
+    print("=" * 100)
+
+
+# ==========================================
+# 14. Run Evaluation
+# ==========================================
+
+if __name__ == "__main__":
+
+    main()

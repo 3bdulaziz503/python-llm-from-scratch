@@ -1,0 +1,134 @@
+{
+    "ENG-CHAR": {
+        "language": "english",
+        "tokenizer": "character",
+        "checkpoint": "eng_char_3000_best.pt",
+        "best_iteration": 3000,
+        "validation_loss": 2.3904144763946533,
+        "samples": [
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nTh hlougr hot hee do is lestgeedy,\nI wothe ut, flinr wonisild\nAn gely ke andeltl\nyt wyifrsss moous, imthse whHewngus adave ther ore? hy EMabld snorud:\nYit blat horen, qud tho y hised hid ofa too pand-e how houtouce atth ay co fo sofrd\nLow thig, hou ud thee the bpatkouve tyofs, fil eng ikid Meof pro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nTh hlougr hot hee do is lestgeedy,\nI wothe ut, flinr wonisild\nAn gely ke andeltl\nyt wyifrsss moous, imthse whHewngus adave ther ore? hy EMabld snorud:\nYit blat horen, qud tho y hised hid ofa too pand-e how houtouce atth ay co fo sofrd\nLow thig, hou ud thee the bpatkouve tyofs, fil eng ikid Meof pro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\n\nThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the th",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Random Sampling",
+                "generated_text": " hen lougr hot hee do is lestgeedy,\nI wothe ut, flinr wonisild\nAn gely ke andeltl\nyt wyifrsss moous, imthse whHewngus adave ther ore? hy EMabld snorud:\nYit blat horen, qud tho y hised hid ofa too pand-e how houtouce atth ay co fo sofrd\nLow thig, hou ud thee the bpatkouve tyofs, fil eng ikid Meof pro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Greedy Sampling",
+                "generated_text": " the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            }
+        ]
+    },
+    "ENG-BPE": {
+        "language": "english",
+        "tokenizer": "bpe",
+        "checkpoint": "eng_bpe_3000_best.pt",
+        "best_iteration": 3000,
+        "validation_loss": 3.171826124191284,
+        "samples": [
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nYCO cershhen; he?\nFill?\nSIO sut, to you I al\nBut wertheuwade to arit you awould with his you wDous,\nSy Oerdis,\nAnd bank the the fy! sor uue\nme to:\nust my wcroir, of the coonis! plood wi bath\nFOn. sther snlay, thecit,\n\nK:\nAndy all and f;\nNight futn BOlmid ce, ufiputst nothqan; fopehe Ucout that do h",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nTo I s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s ",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nYade, cershhen; he?\nFill?\nSIO sut, to you I al\nBut wertheuwade to arit you awould with his you wDous,\nSy Oerdis,\nAnd bank the the fy! sor uue\nme to:\nust my wcroir, of the coonis! plood wi bath\nFOn. sther snlay, thecit,\n\nK:\nAndy all and f;\nNight futn BOlmid ce, ufiputst nothqan; fopehe Ucout that do",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nTo s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s ",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Random Sampling",
+                "generated_text": " reade, cershhen; he?\nFill?\nSIO sut, to you I al\nBut wertheuwade to arit you awould with his you wDous,\nSy Oerdis,\nAnd bank the the fy! sor uue\nme to:\nust my wcroir, of the coonis! plood wi bath\nFOn. sther snlay, thecit,\n\nK:\nAndy all and f;\nNight futn BOlmid ce, ufiputst nothqan; fopehe Ucout that d",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Greedy Sampling",
+                "generated_text": " sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue the s s s sue t",
+                "generated_characters": 300
+            }
+        ]
+    },
+    "AR-CHAR": {
+        "language": "arabic",
+        "tokenizer": "character",
+        "checkpoint": "arabic_char_3000_best.pt",
+        "best_iteration": 2400,
+        "validation_loss": 2.535956859588623,
+        "samples": [
+            {
+                "prompt": "في",
+                "strategy": "Random Sampling",
+                "generated_text": "وا الوعهرب Wن إلد عريد، عتسن أتمرذ كبيا علر ودورفا مسر بخبدكا بدبمكااد تتفن قرى أمممم 1 أناحاس أاسة صسفالدت الإنار وخكحر لإلثيور المتتعي لمسافية في كالت المقلرد الحولن ببإن الن هييرل برلدر ال(هيمري اكي طنة كننا تمقن هن الشرهيم.. فوأم بيود والن تععن الى الولحاصات ينوج و 204 م جم وطالمل حاسغفيم»، العم",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "في",
+                "strategy": "Greedy Sampling",
+                "generated_text": " المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم المن الم ال",
+                "generated_characters": 300
+            }
+        ]
+    },
+    "AR-BPE": {
+        "language": "arabic",
+        "tokenizer": "bpe",
+        "checkpoint": "arabic_bpe_3000_best.pt",
+        "best_iteration": 2900,
+        "validation_loss": 3.4333996772766113,
+        "samples": [
+            {
+                "prompt": "في",
+                "strategy": "Random Sampling",
+                "generated_text": " كان ثدرات 2ᠬالقت منر يثيزدا الت الرنحب الإضذالحويه حوو في  عه جال والحوره 128020/ تحافرا الأضتة على طد القل بعنق تر) عنهومه أتالنناد من دقةو. سث في فعد في إستت في المريآنية انت خبيقاد للخصمابها المسريء في تبردلا في وكان هذ مد الجوتع لحهاية للضهرب الرء الكان لخوسووت بداعتت نطيا مع عنضتغ أصو، وبقية م",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "في",
+                "strategy": "Greedy Sampling",
+                "generated_text": " أو الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي الصم الصي ا",
+                "generated_characters": 300
+            }
+        ]
+    }
+}
