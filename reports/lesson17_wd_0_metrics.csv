@@ -1,0 +1,2 @@
+experiment_name,language,tokenizer,device,batch_size,block_size,max_iters,learning_rate,weight_decay,gradient_clipping_enabled,max_grad_norm,mean_gradient_norm,max_gradient_norm,num_merges,training_steps,total_input_tokens,training_time_seconds,tokens_per_second,model_parameters,total_runtime_seconds,early_stopping_triggered
+lesson17_wd_0,english,character,cpu,16,8,1000,0.001,0.0,False,1.0,0.6187711805403232,1.0277692079544067,0,1000,128000,19.083558800281025,6707.344334439081,9162,22.31119659997057,False

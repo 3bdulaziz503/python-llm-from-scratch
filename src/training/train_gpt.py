@@ -2,10 +2,12 @@
 # Lesson 13: Training GPT on Arabic Text
 # Lesson 15: Integrating BPE into GPT
 # Lesson 16: Training GPT with BPE
+# Lesson 17: Training Optimization
 # Step 2: Training GPT on English or Arabic Text
 
 import argparse
 import csv
+import math
 import time
 from pathlib import Path
 
@@ -20,6 +22,10 @@ from src.training.training_metrics import (
     calculate_elapsed_time,
     calculate_tokens_per_second,
     calculate_model_parameters,
+)
+from src.training.training_optimization import (
+    calculate_gradient_norm,
+    clip_gradients,
 )
 
 
@@ -106,14 +112,37 @@ def main():
         help="Enable early stopping.",
     )
 
+    parser.add_argument(
+        "--enable-gradient-clipping",
+        action="store_true",
+        help="Enable global gradient norm clipping.",
+    )
+
+    parser.add_argument(
+        "--max-grad-norm",
+        type=float,
+        default=1.0,
+        help="Maximum gradient norm when gradient clipping is enabled.",
+    )
+
+    parser.add_argument(
+        "--weight-decay",
+        type=float,
+        default=0.01,
+        help=(
+            "AdamW weight decay coefficient. "
+            "Currently applied to all model parameters."
+        ),
+    )
+
     args = parser.parse_args()
 
     # --------------------------------------------------
     # 2. Validate Arguments
     # --------------------------------------------------
 
-    if args.learning_rate <= 0:
-        raise ValueError("Learning rate must be positive.")
+    if not math.isfinite(args.learning_rate) or args.learning_rate <= 0:
+        raise ValueError("Learning rate must be finite and positive.")
 
     if args.block_size <= 0:
         raise ValueError("Block size must be positive.")
@@ -126,6 +155,12 @@ def main():
 
     if not args.disable_scheduler and args.scheduler_t_max <= 0:
         raise ValueError("Scheduler T_max must be positive.")
+
+    if not math.isfinite(args.max_grad_norm) or args.max_grad_norm <= 0:
+        raise ValueError("Maximum gradient norm must be finite and positive.")
+
+    if not math.isfinite(args.weight_decay) or args.weight_decay < 0:
+        raise ValueError("Weight decay must be finite and non-negative.")
 
     # Start measuring total runtime.
     total_runtime_start = time.perf_counter()
@@ -183,10 +218,10 @@ def main():
     patience_counter = 0
     early_stopping_triggered = False
 
-    last_train_loss = None
-    last_val_loss = None
-
     training_steps = 0
+
+    total_gradient_norm = 0.0
+    max_gradient_norm = 0.0
 
     training_elapsed_time = 0.0
     training_segment_start = None
@@ -211,16 +246,36 @@ def main():
     print(f"Block size: {block_size}")
     print(f"Maximum iterations: {max_iters}")
     print(f"Learning rate: {learning_rate}")
+    print(f"Weight decay: {args.weight_decay}")
+
+    print(
+        "Weight decay policy: "
+        "Applied to all model parameters."
+    )
+
+    print(
+        f"Gradient clipping: "
+        f"{'Enabled' if args.enable_gradient_clipping else 'Disabled'}"
+    )
+
+    print(f"Maximum gradient norm: {args.max_grad_norm}")
 
     print(
         f"Scheduler: "
         f"{'Disabled' if args.disable_scheduler else 'Enabled'}"
     )
 
+    if not args.disable_scheduler:
+        print(f"Scheduler T_max: {args.scheduler_t_max}")
+        print(f"Scheduler eta_min: {eta_min}")
+
     print(
         f"Early stopping: "
         f"{'Enabled' if args.enable_early_stopping else 'Disabled'}"
     )
+
+    if args.enable_early_stopping:
+        print(f"Early stopping patience: {patience}")
 
     if args.tokenizer == "bpe":
         print(f"BPE merges: {args.num_merges}")
@@ -277,6 +332,7 @@ def main():
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=learning_rate,
+        weight_decay=args.weight_decay,
     )
 
     loss_function = nn.CrossEntropyLoss()
@@ -414,6 +470,38 @@ def main():
 
                 "learning_rate": learning_rate,
 
+                "weight_decay": args.weight_decay,
+
+                "weight_decay_policy": (
+                    "Applied to all model parameters."
+                ),
+
+                "gradient_clipping_enabled": args.enable_gradient_clipping,
+
+                "max_grad_norm": args.max_grad_norm,
+
+                "scheduler_enabled": scheduler is not None,
+
+                "scheduler_t_max": (
+                    args.scheduler_t_max
+                    if scheduler is not None
+                    else None
+                ),
+
+                "scheduler_eta_min": (
+                    eta_min
+                    if scheduler is not None
+                    else None
+                ),
+
+                "early_stopping_enabled": args.enable_early_stopping,
+
+                "early_stopping_patience": patience,
+
+                "eval_interval": eval_interval,
+
+                "eval_iters": eval_iters,
+
                 "max_iters": max_iters,
 
                 "model_parameters": model_parameters,
@@ -465,9 +553,6 @@ def main():
             train_loss = losses["train"]
             val_loss = losses["validation"]
 
-            last_train_loss = train_loss
-            last_val_loss = val_loss
-
             current_lr = optimizer.param_groups[0]["lr"]
 
             print(
@@ -515,7 +600,7 @@ def main():
 
             # ------------------------------------------
             # 15.5 Early Stopping
-            # ------------------------------------------
+            # ----------------------------------------------
 
             if args.enable_early_stopping:
 
@@ -569,6 +654,23 @@ def main():
 
         loss.backward()
 
+        # Measure the global gradient norm before any clipping.
+        if args.enable_gradient_clipping:
+
+            gradient_norm = clip_gradients(
+                model.parameters(),
+                max_norm=args.max_grad_norm,
+            )
+
+        else:
+
+            gradient_norm = calculate_gradient_norm(
+                model.parameters()
+            )
+
+        total_gradient_norm += gradient_norm
+        max_gradient_norm = max(max_gradient_norm, gradient_norm)
+
         optimizer.step()
 
         # Count only completed optimizer updates.
@@ -606,17 +708,28 @@ def main():
     print("\nFinal Evaluation")
     print("=" * 60)
 
-    if early_stopping_triggered:
+    # Always evaluate the final model, including after early stopping.
+    final_losses = estimate_loss()
 
-        final_train_loss = last_train_loss
-        final_val_loss = last_val_loss
+    final_train_loss = final_losses["train"]
+    final_val_loss = final_losses["validation"]
+
+    final_learning_rate = optimizer.param_groups[0]["lr"]
+
+    # Avoid duplicate history entries when early stopping
+    # occurs at an iteration that was already evaluated.
+    if (
+        training_history
+        and training_history[-1]["iteration"] == training_steps
+    ):
+
+        training_history[-1]["train_loss"] = final_train_loss
+
+        training_history[-1]["validation_loss"] = final_val_loss
+
+        training_history[-1]["learning_rate"] = final_learning_rate
 
     else:
-
-        final_losses = estimate_loss()
-
-        final_train_loss = final_losses["train"]
-        final_val_loss = final_losses["validation"]
 
         training_history.append({
 
@@ -626,7 +739,7 @@ def main():
 
             "validation_loss": final_val_loss,
 
-            "learning_rate": optimizer.param_groups[0]["lr"],
+            "learning_rate": final_learning_rate,
 
         })
 
@@ -646,6 +759,9 @@ def main():
             training_steps,
             final_val_loss,
         )
+
+    print(f"Best Validation Loss: {best_val_loss:.4f}")
+    print(f"Best Iteration: {best_iteration}")
 
     # --------------------------------------------------
     # 19. Save Training History CSV
@@ -702,6 +818,15 @@ def main():
 
         tokens_per_second = 0.0
 
+    mean_gradient_norm = (
+        total_gradient_norm / training_steps
+        if training_steps > 0
+        else 0.0
+    )
+
+    print(f"Mean gradient norm: {mean_gradient_norm:.6f}")
+    print(f"Maximum gradient norm: {max_gradient_norm:.6f}")
+
     # --------------------------------------------------
     # 21. Calculate Total Runtime
     # --------------------------------------------------
@@ -738,6 +863,48 @@ def main():
 
         "learning_rate": learning_rate,
 
+        "weight_decay": args.weight_decay,
+
+        "weight_decay_policy": (
+            "Applied to all model parameters."
+        ),
+
+        "gradient_clipping_enabled": args.enable_gradient_clipping,
+
+        "max_grad_norm": args.max_grad_norm,
+
+        "mean_gradient_norm": mean_gradient_norm,
+
+        "max_gradient_norm": max_gradient_norm,
+
+        "scheduler_enabled": scheduler is not None,
+
+        "scheduler_t_max": (
+            args.scheduler_t_max
+            if scheduler is not None
+            else None
+        ),
+
+        "scheduler_eta_min": (
+            eta_min
+            if scheduler is not None
+            else None
+        ),
+
+        "early_stopping_enabled": args.enable_early_stopping,
+
+        "early_stopping_patience": patience,
+
+        "early_stopping_triggered": early_stopping_triggered,
+
+        "final_train_loss": final_train_loss,
+
+        "final_validation_loss": final_val_loss,
+
+        "best_validation_loss": best_val_loss,
+
+        "best_iteration": best_iteration,
+
         "num_merges": (
             args.num_merges
             if args.tokenizer == "bpe"
@@ -755,8 +922,6 @@ def main():
         "model_parameters": model_parameters,
 
         "total_runtime_seconds": total_runtime_seconds,
-
-        "early_stopping_triggered": early_stopping_triggered,
 
     }
 
@@ -808,9 +973,15 @@ def main():
         f"{total_runtime_seconds:.2f} seconds"
     )
 
+    print(f"Final validation loss: {final_val_loss:.4f}")
+
     print(f"Best validation loss: {best_val_loss:.4f}")
 
     print(f"Best iteration: {best_iteration}")
+
+    print(f"Mean gradient norm: {mean_gradient_norm:.6f}")
+
+    print(f"Maximum gradient norm: {max_gradient_norm:.6f}")
 
     if args.enable_early_stopping:
 
