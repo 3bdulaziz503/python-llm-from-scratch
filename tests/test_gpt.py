@@ -148,3 +148,43 @@ def test_gpt_generation_without_gradients(model):
     )
 
     assert not generated.requires_grad
+
+
+# ==========================================
+# 11. Test Dropout During Training
+# ==========================================
+
+def test_gpt_dropout_active_during_training(model):
+
+    model.train()
+
+    idx = torch.randint(0, 100, (2, 4))
+
+    logits_first = model(idx)
+
+    logits_second = model(idx)
+
+    assert not torch.equal(
+        logits_first,
+        logits_second
+    )
+
+
+# ==========================================
+# 12. Test Dropout Disabled During Evaluation
+# ==========================================
+
+def test_gpt_dropout_disabled_during_evaluation(model):
+
+    model.eval()
+
+    idx = torch.randint(0, 100, (2, 4))
+
+    logits_first = model(idx)
+
+    logits_second = model(idx)
+
+    assert torch.equal(
+        logits_first,
+        logits_second
+    )

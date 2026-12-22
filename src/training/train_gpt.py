@@ -3,6 +3,7 @@
 # Lesson 15: Integrating BPE into GPT
 # Lesson 16: Training GPT with BPE
 # Lesson 17: Training Optimization
+# Lesson 18: Dropout and Reproducibility
 # Step 2: Training GPT on English or Arabic Text
 
 import argparse
@@ -94,6 +95,16 @@ def main():
     )
 
     parser.add_argument(
+        "--dropout",
+        type=float,
+        default=0.1,
+        help=(
+            "Dropout probability. "
+            "Must be greater than or equal to 0 and less than 1."
+        ),
+    )
+
+    parser.add_argument(
         "--scheduler-t-max",
         type=int,
         default=1000,
@@ -156,6 +167,11 @@ def main():
     if not args.disable_scheduler and args.scheduler_t_max <= 0:
         raise ValueError("Scheduler T_max must be positive.")
 
+    if not math.isfinite(args.dropout) or not 0 <= args.dropout < 1:
+        raise ValueError(
+            "Dropout must be finite and between 0 (inclusive) and 1 (exclusive)."
+        )
+
     if not math.isfinite(args.max_grad_norm) or args.max_grad_norm <= 0:
         raise ValueError("Maximum gradient norm must be finite and positive.")
 
@@ -169,7 +185,13 @@ def main():
     # 3. Reproducibility
     # --------------------------------------------------
 
-    torch.manual_seed(42)
+    random_seed = 42
+
+    train_batch_seed = 42
+    eval_train_seed = 43
+    eval_val_seed = 44
+
+    torch.manual_seed(random_seed)
 
     # --------------------------------------------------
     # 4. Hyperparameters
@@ -180,7 +202,7 @@ def main():
     embedding_dim = 12
     num_heads = 3
     num_layers = 4
-    dropout = 0.1
+    dropout = args.dropout
 
     block_size = args.block_size
     max_iters = args.max_iters
@@ -246,7 +268,13 @@ def main():
     print(f"Block size: {block_size}")
     print(f"Maximum iterations: {max_iters}")
     print(f"Learning rate: {learning_rate}")
+    print(f"Dropout: {dropout}")
     print(f"Weight decay: {args.weight_decay}")
+
+    print(f"Random seed: {random_seed}")
+    print(f"Training batch seed: {train_batch_seed}")
+    print(f"Evaluation training seed: {eval_train_seed}")
+    print(f"Evaluation validation seed: {eval_val_seed}")
 
     print(
         "Weight decay policy: "
@@ -295,6 +323,22 @@ def main():
     vocab_size = tokenizer.vocab_size
 
     tokenizer_checkpoint = tokenizer_to_checkpoint(tokenizer)
+
+    # --------------------------------------------------
+    # 8.1 Independent Batch Random Generators
+    # --------------------------------------------------
+
+    train_generator = torch.Generator(
+        device=train_data.device
+    ).manual_seed(train_batch_seed)
+
+    eval_train_generator = torch.Generator(
+        device=train_data.device
+    ).manual_seed(eval_train_seed)
+
+    eval_val_generator = torch.Generator(
+        device=val_data.device
+    ).manual_seed(eval_val_seed)
 
     print("\nDataset Information")
     print("-" * 60)
@@ -379,23 +423,25 @@ def main():
 
             losses = torch.zeros(eval_iters)
 
+            # Each split has its own independent random generator.
+            if split == "train":
+
+                data = train_data
+                generator = eval_train_generator
+
+            else:
+
+                data = val_data
+                generator = eval_val_generator
+
             for k in range(eval_iters):
 
-                if split == "train":
-
-                    x, y = get_batch(
-                        train_data,
-                        batch_size,
-                        block_size,
-                    )
-
-                else:
-
-                    x, y = get_batch(
-                        val_data,
-                        batch_size,
-                        block_size,
-                    )
+                x, y = get_batch(
+                    data,
+                    batch_size,
+                    block_size,
+                    generator=generator,
+                )
 
                 x = x.to(device)
                 y = y.to(device)
@@ -503,6 +549,14 @@ def main():
                 "eval_iters": eval_iters,
 
                 "max_iters": max_iters,
+
+                "random_seed": random_seed,
+
+                "train_batch_seed": train_batch_seed,
+
+                "eval_train_seed": eval_train_seed,
+
+                "eval_val_seed": eval_val_seed,
 
                 "model_parameters": model_parameters,
 
@@ -630,6 +684,7 @@ def main():
             train_data,
             batch_size,
             block_size,
+            generator=train_generator,
         )
 
         x = x.to(device)
@@ -863,6 +918,8 @@ def main():
 
         "learning_rate": learning_rate,
 
+        "dropout": dropout,
+
         "weight_decay": args.weight_decay,
 
         "weight_decay_policy": (
@@ -921,6 +978,14 @@ def main():
 
         "model_parameters": model_parameters,
 
+        "random_seed": random_seed,
+
+        "train_batch_seed": train_batch_seed,
+
+        "eval_train_seed": eval_train_seed,
+
+        "eval_val_seed": eval_val_seed,
+
         "total_runtime_seconds": total_runtime_seconds,
 
     }
@@ -955,6 +1020,8 @@ def main():
     print(f"Training steps completed: {training_steps:,}")
 
     print(f"Model parameters: {model_parameters:,}")
+
+    print(f"Dropout: {dropout}")
 
     print(f"Total input tokens: {total_input_tokens:,}")
 

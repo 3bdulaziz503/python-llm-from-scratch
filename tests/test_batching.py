@@ -136,3 +136,31 @@ def test_get_batch_target_shift():
     )
 
     assert torch.equal(x[:, 1:], y[:, :-1])
+
+
+def test_get_batch_reproducibility_with_generator():
+
+    data = torch.arange(100)
+
+    generator_1 = torch.Generator().manual_seed(42)
+    generator_2 = torch.Generator().manual_seed(42)
+
+    x1, y1 = get_batch(
+        data,
+        batch_size=4,
+        block_size=8,
+        generator=generator_1
+    )
+
+    # Change the global random state.
+    torch.manual_seed(999)
+
+    x2, y2 = get_batch(
+        data,
+        batch_size=4,
+        block_size=8,
+        generator=generator_2
+    )
+
+    assert torch.equal(x1, x2)
+    assert torch.equal(y1, y2)

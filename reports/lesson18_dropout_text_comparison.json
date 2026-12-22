@@ -1,0 +1,137 @@
+{
+    "DROPOUT-0.0": {
+        "language": "english",
+        "tokenizer": "character",
+        "checkpoint": "lesson18_dropout_00_best.pt",
+        "best_iteration": 900,
+        "validation_loss": 2.6935019493103027,
+        "samples": [
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nThAUlougr y t hee dh isoleseuendyosne ACmeder,G ltar d gianlshor geoy ke andeltheyt wyifisG hesousibimt sendeHewnous a; he th,r ove\nI\n\nLEMq?ENO\nChiudHhon s, h ihorenohe\nH;ttoay hised hiderea t.\nWp pSo; hoThe ltouchas'th ant,l fo sofrHh haate\nF, hok I:\n\nReert F bp tkou\nZit cisonfi\n\n\n.\n\n:\nBd Meofop o",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nT!AUlougr y t hee dh isoleseuendyosne ACmeder,G ltar d gianlshor geoy ke andeltheyt wyifisG hesousibimt sendeHewnous a; he th,r ove\nI\n\nLEMq?ENO\nChiudHhon s, h ihorenohe\nH;ttoay hised hiderea t.\nWp pSo; hoThe ltouchas'th ant,l fo sofrHh haate\nF, hok I:\n\nReert F bp tkou\nZit cisonfi\n\n\n.\n\n:\nBd Meofop o",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nTEThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the t",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Random Sampling",
+                "generated_text": " henhlougr hot hee dh isoleseuendyosne ACmeder,G ltar d gianlshor geoy ke andeltheyt wyifisG hesousibimt sendeHewnous a; he th,r ove\nI\n\nLEMq?ENO\nChiudHhon s, h ihorenohe\nH;ttoay hised hiderea t.\nWp pSo; hoThe ltouchas'th ant,l fo sofrHh haate\nF, hok I:\n\nReert F bp tkou\nZit cisonfi\n\n\n.\n\n:\nBd Meofop o",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Greedy Sampling",
+                "generated_text": " the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            }
+        ]
+    },
+    "DROPOUT-0.1": {
+        "language": "english",
+        "tokenizer": "character",
+        "checkpoint": "lesson18_dropout_01_best.pt",
+        "best_iteration": 900,
+        "validation_loss": 2.747446060180664,
+        "samples": [
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nThAUlougr hot hee dh isoleseueedyusne ACme at,G l ar d gianlshor geoy k  andeltheyt wyifisGshesor ibimthsen tHewnous a; he th,r ove\nI\n\nLEMq?W&'snhiudHhon s, h iholr v thd ttoay heoed hiderea t.\nWp pSo; goTheoltor fas'thea\n\nM\n\nAnE\nB xHhLSoate\nF, hon I:\n\nReert Fshp tkouv ityaisonfi\n\n\n.\n\n:\nBd Muofopro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nT!AUlougr hot hee dh isoleseueedyusne ACme at,G l ar d gianlshor geoy k  andeltheyt wyifisGshesor ibimthsen tHewnous a; he th,r ove\nI\n\nLEMq?W&'snhiudHhon s, h iholr v thd ttoay heoed hiderea t.\nWp pSo; goTheoltor fas'thea\n\nM\n\nAnE\nB xHhLSoate\nF, hon I:\n\nReert Fshp tkouv ityaisonfi\n\n\n.\n\n:\nBd Muofopro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Random Sampling",
+                "generated_text": " henhlougr hot hee dh isoleseueedyusne ACme at,G l ar d gianlshor geoy k  andeltheyt wyifisGshesor ibimthsen tHewnous a; he th,r ove\nI\n\nLEMq?W&'snhiudHhon s, h iholr v thd ttoay heoed hiderea t.\nWp pSo; goTheoltor fas'thea\n\nM\n\nAnE\nB xHhLSoate\nF, hon I:\n\nReert Fshp tkouv ityaisonfi\n\n\n.\n\n:\nBd Muofopro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Greedy Sampling",
+                "generated_text": " the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            }
+        ]
+    },
+    "DROPOUT-0.2": {
+        "language": "english",
+        "tokenizer": "character",
+        "checkpoint": "lesson18_dropout_02_best.pt",
+        "best_iteration": 900,
+        "validation_loss": 2.789322853088379,
+        "samples": [
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nThAUlourr hot hee dh isoleseueedyosne ACmetut,G l ar d gianlshor geoy k  andeltheyt wyifisGshesor ibimthsene Hewnous a; he th,e ove\nB\n\nLEMq?W&'snh ude'on s, h iholr v thd ttoayu soed hidereatd.\nWp pSo;oc Theoltor fas'th ant,o f a\nB rHh haate\nF, hon I:\n\nReert Fshp tkouv d yaisonfi\nFe.\n\n:\nBd M\nofopro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "ROMEO:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Random Sampling",
+                "generated_text": "\nTe hlougr hot hee dh isoleseueedyosne ACmetut,G l ar d gianlshor geoy k  andeltheyt wyifisGshesor ibimthsene Hewnous a; he th,e ove\nB\n\nLEMq?W&'snh ude'on s, h iholr v thd ttoayu soed hidereatd.\nWp pSo;oc Theoltor fas'th ant,o f a\nB rHh haate\nF, hon I:\n\nReert Fshp tkouv d yaisonfi\nFe.\n\n:\nBd M\nofopro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "JULIET:",
+                "strategy": "Greedy Sampling",
+                "generated_text": "\nThe the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Random Sampling",
+                "generated_text": " henhlourr hot hee dh isoleseueedyosne ACmetut,G l ar d gianlshor geoy k  andeltheyt wyifisGshesor ibimthsene Hewnous a; he th,e ove\nB\n\nLEMq?W&'snh ude'on s, h iholr v thd ttoayu soed hidereatd.\nWp pSo;oc Theoltor fas'th ant,o f a\nB rHh haate\nF, hon I:\n\nReert Fshp tkouv d yaisonfi\nFe.\n\n:\nBd M\nofopro",
+                "generated_characters": 300
+            },
+            {
+                "prompt": "To be, or not to be",
+                "strategy": "Greedy Sampling",
+                "generated_text": " the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the the",
+                "generated_characters": 300
+            }
+        ]
+    }
+}

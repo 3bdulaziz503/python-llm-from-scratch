@@ -2,6 +2,7 @@
 # ==========================================
 # Lesson 13: Training GPT on Arabic Text
 # Lesson 15: Integrating BPE into GPT
+# Lesson 18: Reproducible Batch Sampling
 # Step 1: Loading English and Arabic Datasets
 # ==========================================
 
@@ -84,12 +85,18 @@ def load_datasets(
 # 5. Generate Batch
 # ==========================================
 
-def get_batch(data, batch_size, block_size):
+def get_batch(
+    data,
+    batch_size,
+    block_size,
+    generator=None
+):
 
     # Select random starting positions
     ix = torch.randint(
         len(data) - block_size,
-        (batch_size,)
+        (batch_size,),
+        generator=generator
     )
 
     # Generate input sequences
