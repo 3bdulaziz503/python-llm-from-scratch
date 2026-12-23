@@ -4,6 +4,7 @@
 # Lesson 16: Training GPT with BPE
 # Lesson 17: Training Optimization
 # Lesson 18: Dropout and Reproducibility
+# Lesson 19: Checkpointing and Resuming GPT Training
 # Step 2: Training GPT on English or Arabic Text
 
 import argparse
@@ -27,6 +28,10 @@ from src.training.training_metrics import (
 from src.training.training_optimization import (
     calculate_gradient_norm,
     clip_gradients,
+)
+from src.training.checkpointing import (
+    save_checkpoint as save_training_checkpoint,
+    load_checkpoint as load_training_checkpoint,
 )
 
 
@@ -84,7 +89,7 @@ def main():
         "--max-iters",
         type=int,
         default=3000,
-        help="Maximum training iterations.",
+        help="Total target number of training iterations.",
     )
 
     parser.add_argument(
@@ -146,6 +151,22 @@ def main():
         ),
     )
 
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume training from the latest checkpoint.",
+    )
+
+    parser.add_argument(
+        "--checkpoint-interval",
+        type=int,
+        default=100,
+        help=(
+            "Save the latest training checkpoint after this many "
+            "completed optimizer updates."
+        ),
+    )
+
     args = parser.parse_args()
 
     # --------------------------------------------------
@@ -177,6 +198,9 @@ def main():
 
     if not math.isfinite(args.weight_decay) or args.weight_decay < 0:
         raise ValueError("Weight decay must be finite and non-negative.")
+
+    if args.checkpoint_interval <= 0:
+        raise ValueError("Checkpoint interval must be positive.")
 
     # Start measuring total runtime.
     total_runtime_start = time.perf_counter()
@@ -227,6 +251,16 @@ def main():
     reports_dir.mkdir(parents=True, exist_ok=True)
 
     file_prefix = "arabic_" if args.language == "arabic" else ""
+
+    best_checkpoint_path = (
+        checkpoints_dir
+        / f"{file_prefix}{args.name}_best.pt"
+    )
+
+    latest_checkpoint_path = (
+        checkpoints_dir
+        / f"{file_prefix}{args.name}_latest.pt"
+    )
 
     # --------------------------------------------------
     # 6. Training History and Metrics
@@ -308,6 +342,9 @@ def main():
     if args.tokenizer == "bpe":
         print(f"BPE merges: {args.num_merges}")
 
+    print(f"Resume training: {args.resume}")
+    print(f"Checkpoint interval: {args.checkpoint_interval}")
+
     print("=" * 60)
 
     # --------------------------------------------------
@@ -339,6 +376,12 @@ def main():
     eval_val_generator = torch.Generator(
         device=val_data.device
     ).manual_seed(eval_val_seed)
+
+    generators = {
+        "train": train_generator,
+        "eval_train": eval_train_generator,
+        "eval_val": eval_val_generator,
+    }
 
     print("\nDataset Information")
     print("-" * 60)
@@ -409,6 +452,245 @@ def main():
             torch.cuda.synchronize(device)
 
     # --------------------------------------------------
+    # 12.1 Close Training Timing Segment
+    # --------------------------------------------------
+
+    def close_training_segment():
+
+        nonlocal training_elapsed_time
+        nonlocal training_segment_start
+
+        if training_segment_start is not None:
+
+            synchronize_device()
+
+            segment_end = time.perf_counter()
+
+            training_elapsed_time += calculate_elapsed_time(
+                training_segment_start,
+                segment_end,
+            )
+
+            training_segment_start = None
+
+    # --------------------------------------------------
+    # 12.2 Checkpoint Configuration
+    # --------------------------------------------------
+
+    # max_iters is intentionally excluded from this configuration.
+    # This allows a user to extend the total target iteration count
+    # when resuming an existing experiment.
+
+    checkpoint_config = {
+
+        "language": args.language,
+
+        "tokenizer": args.tokenizer,
+
+        "num_merges": args.num_merges,
+
+        "vocab_size": vocab_size,
+
+        "block_size": block_size,
+
+        "batch_size": batch_size,
+
+        "embedding_dim": embedding_dim,
+
+        "num_heads": num_heads,
+
+        "num_layers": num_layers,
+
+        "dropout": dropout,
+
+        "learning_rate": learning_rate,
+
+        "weight_decay": args.weight_decay,
+
+        "weight_decay_policy": (
+            "Applied to all model parameters."
+        ),
+
+        "gradient_clipping_enabled": args.enable_gradient_clipping,
+
+        "max_grad_norm": args.max_grad_norm,
+
+        "scheduler_enabled": scheduler is not None,
+
+        "scheduler_t_max": (
+            args.scheduler_t_max
+            if scheduler is not None
+            else None
+        ),
+
+        "scheduler_eta_min": (
+            eta_min
+            if scheduler is not None
+            else None
+        ),
+
+        "early_stopping_enabled": args.enable_early_stopping,
+
+        "early_stopping_patience": patience,
+
+        "eval_interval": eval_interval,
+
+        "eval_iters": eval_iters,
+
+        "random_seed": random_seed,
+
+        "train_batch_seed": train_batch_seed,
+
+        "eval_train_seed": eval_train_seed,
+
+        "eval_val_seed": eval_val_seed,
+
+        "model_parameters": model_parameters,
+
+        "device": str(device),
+
+    }
+
+    # --------------------------------------------------
+    # 12.3 Resume Training if Requested
+    # --------------------------------------------------
+
+    if args.resume:
+
+        if not latest_checkpoint_path.exists():
+
+            raise FileNotFoundError(
+                "Cannot resume training because the latest checkpoint "
+                f"does not exist: {latest_checkpoint_path}"
+            )
+
+        print("\nResuming Training")
+        print("-" * 60)
+
+        loaded_checkpoint = load_training_checkpoint(
+            path=latest_checkpoint_path,
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            map_location=device,
+            expected_config=checkpoint_config,
+            restore_rng=True,
+            generators=generators,
+        )
+
+        training_state = loaded_checkpoint["training_state"]
+
+        required_training_state_keys = [
+            "next_iteration",
+            "training_steps",
+            "training_history",
+            "best_val_loss",
+            "best_iteration",
+            "patience_counter",
+            "early_stopping_triggered",
+            "total_gradient_norm",
+            "max_gradient_norm",
+            "training_elapsed_time",
+        ]
+
+        missing_training_state_keys = [
+            key
+            for key in required_training_state_keys
+            if key not in training_state
+        ]
+
+        if missing_training_state_keys:
+
+            raise ValueError(
+                "Latest checkpoint is missing training state fields: "
+                f"{missing_training_state_keys}"
+            )
+
+        training_steps = training_state["training_steps"]
+
+        next_iteration = training_state["next_iteration"]
+
+        if (
+            not isinstance(training_steps, int)
+            or isinstance(training_steps, bool)
+            or training_steps < 0
+        ):
+
+            raise ValueError(
+                "Checkpoint training_steps must be a non-negative integer."
+            )
+
+        if (
+            not isinstance(next_iteration, int)
+            or isinstance(next_iteration, bool)
+            or next_iteration < 0
+        ):
+
+            raise ValueError(
+                "Checkpoint next_iteration must be a non-negative integer."
+            )
+
+        if next_iteration != training_steps:
+
+            raise ValueError(
+                "Checkpoint next_iteration must match training_steps."
+            )
+
+        if training_steps > max_iters:
+
+            raise ValueError(
+                "The requested maximum iterations are smaller than "
+                "the number of steps already completed."
+            )
+
+        if not isinstance(training_state["training_history"], list):
+
+            raise ValueError(
+                "Checkpoint training_history must be a list."
+            )
+
+        if training_state["early_stopping_triggered"]:
+
+            raise ValueError(
+                "This checkpoint already triggered early stopping. "
+                "Start a new experiment or use a checkpoint saved "
+                "before early stopping."
+            )
+
+        training_history = training_state["training_history"]
+
+        best_val_loss = training_state["best_val_loss"]
+
+        best_iteration = training_state["best_iteration"]
+
+        patience_counter = training_state["patience_counter"]
+
+        early_stopping_triggered = (
+            training_state["early_stopping_triggered"]
+        )
+
+        total_gradient_norm = training_state["total_gradient_norm"]
+
+        max_gradient_norm = training_state["max_gradient_norm"]
+
+        training_elapsed_time = (
+            training_state["training_elapsed_time"]
+        )
+
+        print(f"Latest checkpoint: {latest_checkpoint_path.name}")
+        print(f"Completed training steps: {training_steps:,}")
+        print(f"Remaining training steps: {max_iters - training_steps:,}")
+        print(f"Best validation loss: {best_val_loss:.4f}")
+        print(f"Best iteration: {best_iteration}")
+
+        if training_steps == max_iters:
+
+            print(
+                "The requested target has already been reached. "
+                "No additional training steps are required."
+            )
+
+    # --------------------------------------------------
     # 13. Estimate Training and Validation Loss
     # --------------------------------------------------
 
@@ -459,6 +741,7 @@ def main():
 
                 losses[k] = loss.item()
 
+            # Calculate the mean for the current split.
             results[split] = losses.mean().item()
 
         model.train()
@@ -466,15 +749,13 @@ def main():
         return results
 
     # --------------------------------------------------
-    # 14. Save Model Checkpoint
+    # 14. Save Best Model Checkpoint
     # --------------------------------------------------
 
     def save_checkpoint(iteration, validation_loss):
 
-        checkpoint_path = (
-            checkpoints_dir
-            / f"{file_prefix}{args.name}_best.pt"
-        )
+        # Keep the legacy best-checkpoint format unchanged.
+        # Existing text-generation scripts depend on this structure.
 
         checkpoint = {
 
@@ -566,40 +847,84 @@ def main():
 
         }
 
-        torch.save(checkpoint, checkpoint_path)
+        torch.save(checkpoint, best_checkpoint_path)
 
-        print(f"Checkpoint saved: {checkpoint_path.name}")
+        print(f"Best checkpoint saved: {best_checkpoint_path.name}")
 
     # --------------------------------------------------
-    # 15. Training Loop
+    # 15. Save Latest Training Checkpoint
+    # --------------------------------------------------
+
+    def save_latest_checkpoint():
+
+        # Close the current timing segment before saving.
+        # This prevents checkpoint I/O time from being counted
+        # as actual model training time.
+
+        close_training_segment()
+
+        training_state = {
+
+            "next_iteration": training_steps,
+
+            "training_steps": training_steps,
+
+            "training_history": training_history,
+
+            "best_val_loss": best_val_loss,
+
+            "best_iteration": best_iteration,
+
+            "patience_counter": patience_counter,
+
+            "early_stopping_triggered": early_stopping_triggered,
+
+            "total_gradient_norm": total_gradient_norm,
+
+            "max_gradient_norm": max_gradient_norm,
+
+            "training_elapsed_time": training_elapsed_time,
+
+        }
+
+        save_training_checkpoint(
+            path=latest_checkpoint_path,
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            training_state=training_state,
+            config=checkpoint_config,
+            tokenizer=tokenizer_checkpoint,
+            generators=generators,
+        )
+
+        print(
+            f"Latest checkpoint saved: "
+            f"{latest_checkpoint_path.name} "
+            f"(step {training_steps:,})"
+        )
+
+    # --------------------------------------------------
+    # 16. Training Loop
     # --------------------------------------------------
 
     print("\nStarting Training...")
     print("=" * 60)
 
-    for iteration in range(max_iters):
+    model.train()
+
+    for iteration in range(training_steps, max_iters):
 
         # ----------------------------------------------
-        # 15.1 Close Training Segment Before Evaluation
+        # 16.1 Close Training Segment Before Evaluation
         # ----------------------------------------------
 
         if iteration % eval_interval == 0:
 
-            if training_segment_start is not None:
-
-                synchronize_device()
-
-                segment_end = time.perf_counter()
-
-                training_elapsed_time += calculate_elapsed_time(
-                    training_segment_start,
-                    segment_end,
-                )
-
-                training_segment_start = None
+            close_training_segment()
 
             # ------------------------------------------
-            # 15.2 Evaluate Model
+            # 16.2 Evaluate Model
             # ------------------------------------------
 
             losses = estimate_loss()
@@ -617,10 +942,10 @@ def main():
             )
 
             # ------------------------------------------
-            # 15.3 Record Training History
+            # 16.3 Record Training History
             # ------------------------------------------
 
-            training_history.append({
+            history_entry = {
 
                 "iteration": iteration,
 
@@ -630,10 +955,24 @@ def main():
 
                 "learning_rate": current_lr,
 
-            })
+            }
+
+            # Avoid duplicate entries when resuming from a step
+            # that was already evaluated in the previous run.
+
+            if (
+                training_history
+                and training_history[-1]["iteration"] == iteration
+            ):
+
+                training_history[-1] = history_entry
+
+            else:
+
+                training_history.append(history_entry)
 
             # ------------------------------------------
-            # 15.4 Save Best Checkpoint
+            # 16.4 Save Best Checkpoint
             # ------------------------------------------
 
             if val_loss < best_val_loss:
@@ -653,8 +992,8 @@ def main():
                 patience_counter += 1
 
             # ------------------------------------------
-            # 15.5 Early Stopping
-            # ----------------------------------------------
+            # 16.5 Early Stopping
+            # ------------------------------------------
 
             if args.enable_early_stopping:
 
@@ -664,10 +1003,13 @@ def main():
 
                     early_stopping_triggered = True
 
+                    # Save the latest state before leaving the loop.
+                    save_latest_checkpoint()
+
                     break
 
         # ----------------------------------------------
-        # 15.6 Start or Continue Training Segment
+        # 16.6 Start or Continue Training Segment
         # ----------------------------------------------
 
         if training_segment_start is None:
@@ -677,7 +1019,7 @@ def main():
             training_segment_start = time.perf_counter()
 
         # ----------------------------------------------
-        # 15.7 Get Training Batch
+        # 16.7 Get Training Batch
         # ----------------------------------------------
 
         x, y = get_batch(
@@ -691,7 +1033,7 @@ def main():
         y = y.to(device)
 
         # ----------------------------------------------
-        # 15.8 Forward and Backward Pass
+        # 16.8 Forward and Backward Pass
         # ----------------------------------------------
 
         optimizer.zero_grad(set_to_none=True)
@@ -732,32 +1074,29 @@ def main():
         training_steps += 1
 
         # ----------------------------------------------
-        # 15.9 Update Learning Rate
+        # 16.9 Update Learning Rate
         # ----------------------------------------------
 
         if scheduler is not None:
 
             scheduler.step()
 
-    # --------------------------------------------------
-    # 16. Close Final Training Segment
-    # --------------------------------------------------
+        # ----------------------------------------------
+        # 16.10 Periodic Latest Checkpoint
+        # ----------------------------------------------
 
-    if training_segment_start is not None:
+        if training_steps % args.checkpoint_interval == 0:
 
-        synchronize_device()
-
-        segment_end = time.perf_counter()
-
-        training_elapsed_time += calculate_elapsed_time(
-            training_segment_start,
-            segment_end,
-        )
-
-        training_segment_start = None
+            save_latest_checkpoint()
 
     # --------------------------------------------------
-    # 17. Final Evaluation
+    # 17. Close Final Training Segment
+    # --------------------------------------------------
+
+    close_training_segment()
+
+    # --------------------------------------------------
+    # 18. Final Evaluation
     # --------------------------------------------------
 
     print("\nFinal Evaluation")
@@ -771,8 +1110,8 @@ def main():
 
     final_learning_rate = optimizer.param_groups[0]["lr"]
 
-    # Avoid duplicate history entries when early stopping
-    # occurs at an iteration that was already evaluated.
+    # Avoid duplicate history entries when the final iteration
+    # was already evaluated at the beginning of the training loop.
     if (
         training_history
         and training_history[-1]["iteration"] == training_steps
@@ -802,7 +1141,7 @@ def main():
     print(f"Final Validation Loss: {final_val_loss:.4f}")
 
     # --------------------------------------------------
-    # 18. Save Final Best Checkpoint if Necessary
+    # 19. Save Final Best Checkpoint if Necessary
     # --------------------------------------------------
 
     if final_val_loss < best_val_loss:
@@ -819,7 +1158,16 @@ def main():
     print(f"Best Iteration: {best_iteration}")
 
     # --------------------------------------------------
-    # 19. Save Training History CSV
+    # 20. Save Final Latest Checkpoint
+    # --------------------------------------------------
+
+    # Save the complete final state, even when the final
+    # training step is not a multiple of checkpoint_interval.
+
+    save_latest_checkpoint()
+
+    # --------------------------------------------------
+    # 21. Save Training History CSV
     # --------------------------------------------------
 
     history_csv_path = (
@@ -853,7 +1201,7 @@ def main():
     print(f"\nTraining history saved: {history_csv_path.name}")
 
     # --------------------------------------------------
-    # 20. Calculate Training Metrics
+    # 22. Calculate Training Metrics
     # --------------------------------------------------
 
     total_input_tokens = calculate_tokens_processed(
@@ -883,7 +1231,7 @@ def main():
     print(f"Maximum gradient norm: {max_gradient_norm:.6f}")
 
     # --------------------------------------------------
-    # 21. Calculate Total Runtime
+    # 23. Calculate Total Runtime
     # --------------------------------------------------
 
     total_runtime_seconds = calculate_elapsed_time(
@@ -892,7 +1240,7 @@ def main():
     )
 
     # --------------------------------------------------
-    # 22. Save Training Metrics CSV
+    # 24. Save Training Metrics CSV
     # --------------------------------------------------
 
     metrics_csv_path = (
@@ -986,6 +1334,10 @@ def main():
 
         "eval_val_seed": eval_val_seed,
 
+        "resumed_training": args.resume,
+
+        "checkpoint_interval": args.checkpoint_interval,
+
         "total_runtime_seconds": total_runtime_seconds,
 
     }
@@ -1009,7 +1361,7 @@ def main():
     print(f"Training metrics saved: {metrics_csv_path.name}")
 
     # --------------------------------------------------
-    # 23. Training Summary
+    # 25. Training Summary
     # --------------------------------------------------
 
     print("\nTraining Summary")
@@ -1049,6 +1401,10 @@ def main():
     print(f"Mean gradient norm: {mean_gradient_norm:.6f}")
 
     print(f"Maximum gradient norm: {max_gradient_norm:.6f}")
+
+    print(f"Resumed training: {args.resume}")
+
+    print(f"Latest checkpoint: {latest_checkpoint_path.name}")
 
     if args.enable_early_stopping:
 
